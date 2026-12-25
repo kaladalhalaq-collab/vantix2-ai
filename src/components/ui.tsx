@@ -23,7 +23,7 @@ export function Mark({ size = 36, id = "m" }: { size?: number; id?: string }) {
     </svg>
   );
 }
-export const Word = ({ className = "text-[22px]" }: { className?: string }) => <span dir="ltr" className={`font-extrabold tracking-[.06em] ${className}`}><span className="bg-gradient-to-b from-white to-[#9ea3ad] bg-clip-text text-transparent">NEXUS</span> <span className="text-glow">AI</span></span>;
+export const Word = ({ className = "text-[22px]" }: { className?: string }) => <span dir="ltr" className={`font-extrabold tracking-[.06em] ${className}`}><span className="text-ink">NEXUS</span> <span className="text-glow">AI</span></span>;
 
 export function Sheet({ open, onClose, title, children, tall = false, foot }: { open: boolean; onClose(): void; title: string; children: React.ReactNode; tall?: boolean; foot?: React.ReactNode }) {
   const { t } = useT(), calm = useReducedMotion(), id = useId(), box = useRef<HTMLDivElement>(null), drag = useDragControls();
@@ -38,7 +38,7 @@ export function Sheet({ open, onClose, title, children, tall = false, foot }: { 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center">
           <motion.div className="absolute inset-0 bg-black/65" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
-          <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal aria-labelledby={id} drag={calm ? false : "y"} dragListener={false} dragControls={drag} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.04, bottom: 0.7 }} onDragEnd={(_, i) => { if (i.offset.y + i.velocity.y * 0.2 > 140) onClose(); }}
+          <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal aria-labelledby={id} drag={calm ? false : "y"} dragListener={false} dragControls={drag} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.04, bottom: 0.7 }} onDragEnd={(_, i) => { if (i.offset.y + (i.velocity.y / 1000) * 499 * 0.35 > (box.current?.offsetHeight ?? 500) * 0.4) onClose(); }}
             initial={calm ? { opacity: 0 } : { y: "100%" }} animate={calm ? { opacity: 1 } : { y: 0 }} exit={calm ? { opacity: 0 } : { y: "100%" }} transition={spring}
             className={`relative flex w-full flex-col rounded-t-[28px] border border-white/10 bg-[#0d0f13] shadow-lift outline-none md:max-w-xl md:rounded-[28px] ${tall ? "h-[90dvh] md:h-[80dvh]" : "max-h-[88dvh]"}`}>
             <div className="shrink-0 cursor-grab touch-none pt-2.5 md:cursor-default" onPointerDown={(e) => drag.start(e)}><div className="mx-auto h-1 w-10 rounded-full bg-white/20 md:hidden" /></div>

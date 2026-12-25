@@ -20,7 +20,7 @@ html[dir=rtl] [dir=ltr].text-start { text-align: right; }
   .icon-btn { @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-ink transition-transform duration-100 active:scale-90 disabled:opacity-40; }
   .field { @apply w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-3 text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-glow/70; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-semibold; }
-  .row { @apply flex min-h-[54px] w-full items-center gap-3 px-4 text-start transition-colors active:bg-white/[.05]; }
+  .row { @apply flex min-h-[54px] w-full items-center gap-3 px-4 text-start transition-colors active:bg-white/[.07] disabled:opacity-60; }
   .skeleton { @apply rounded-2xl; background: linear-gradient(100deg, rgba(255,255,255,.04) 40%, rgba(255,255,255,.09) 50%, rgba(255,255,255,.04) 60%); background-size: 200% 100%; animation: sk 1.4s linear infinite; }
 }
 @keyframes sk { to { background-position: -200% 0; } }
@@ -36,4 +36,5 @@ html[dir=rtl] [dir=ltr].text-start { text-align: right; }
 .cm-editor { height: 100%; background: transparent !important; font-size: 14px; } .cm-editor.cm-focused { outline: none !important; } .cm-gutters { background: transparent !important; border: 0 !important; color: #5d6472 !important; }
 .stars { background-image: radial-gradient(1px 1px at 12% 18%, #fff9, transparent), radial-gradient(1px 1px at 78% 12%, #fff7, transparent), radial-gradient(1.4px 1.4px at 62% 30%, #ff8096aa, transparent), radial-gradient(1px 1px at 32% 42%, #fff6, transparent), radial-gradient(1px 1px at 90% 46%, #fff6, transparent), radial-gradient(1.2px 1.2px at 22% 66%, #fff5, transparent); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+@media (prefers-contrast: more) { .card, .field, .btn-soft { border-color: rgba(255,255,255,.4); } .text-muted { color: #c4c8d1 !important; } }
 @media (prefers-reduced-transparency: reduce) { .glass { background: #0b0c10; backdrop-filter: none; -webkit-backdrop-filter: none; } }

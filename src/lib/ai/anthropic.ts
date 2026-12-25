@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { MessageParam, MessageCreateParamsStreaming, Tool } from "@anthropic-ai/sdk/resources/messages";
 import { env } from "../env";
 import { HttpError } from "../http";
+import { rateOf } from "./pricing";
 import type { Block, Effort, ModelInfo, Provider, Result, Usage } from "./types";
 
 let client: Anthropic | null = null;
@@ -37,7 +38,8 @@ export const anthropic: Provider = {
       const list: ModelInfo[] = [];
       for await (const m of api().models.list({ limit: 100 })) {
         const c = m.capabilities;
-        list.push({ id: m.id, provider: "anthropic", name: m.display_name, line: m.line ?? null, createdAt: m.created_at, lifecycle: m.lifecycle ?? "active", retiresAt: m.retires_at ?? null, maxInput: m.max_input_tokens ?? null, maxOutput: m.max_tokens ?? null,
+        const price = rateOf(m.id);
+        list.push({ price: price && { in: price.in, out: price.out }, id: m.id, provider: "anthropic", name: m.display_name, line: m.line ?? null, createdAt: m.created_at, lifecycle: m.lifecycle ?? "active", retiresAt: m.retires_at ?? null, maxInput: m.max_input_tokens ?? null, maxOutput: m.max_tokens ?? null,
           images: c?.image_input?.supported ?? false, pdf: c?.pdf_input?.supported ?? false, thinking: c?.thinking?.types?.adaptive?.supported ?? false,
           efforts: c?.effort?.supported ? EFFORTS.filter((x) => (c.effort as unknown as Record<string, { supported?: boolean } | undefined>)[x]?.supported) : [] });
       }
@@ -46,12 +48,12 @@ export const anthropic: Provider = {
     } catch (e) { throw toHttp(e); }
   },
   async stream({ model, system, turns, params, tools, signal, onEvent }): Promise<Result> {
-    const cap = model.maxOutput ?? 8192;
+    const cap = model.maxOutput ?? 8192, effort = params.effort ?? "medium"; // left on automatic, the API would use high
     const body: MessageCreateParamsStreaming = {
       model: model.id, stream: true, max_tokens: Math.max(256, Math.min(params.maxTokens ?? 16000, cap)), system, messages: turns as unknown as MessageParam[], cache_control: { type: "ephemeral" },
       ...(tools?.length ? { tools: tools as unknown as Tool[] } : {}),
       ...(model.thinking ? { thinking: { type: "adaptive" as const, display: "summarized" as const } } : {}),
-      ...(params.effort && model.efforts.includes(params.effort) ? { output_config: { effort: params.effort } } : {}),
+      ...(model.efforts.includes(effort) ? { output_config: { effort } } : {}),
     };
     const usage = (u?: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): Usage => ({ input: u?.input_tokens ?? 0, output: u?.output_tokens ?? 0, cacheRead: u?.cache_read_input_tokens ?? 0, cacheWrite: u?.cache_creation_input_tokens ?? 0 });
     const s = api().messages.stream(body, { signal });

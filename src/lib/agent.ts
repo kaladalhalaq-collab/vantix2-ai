@@ -31,6 +31,7 @@ Files (${files.length}):
 ${files.slice(0, 250).join("\n")}${files.length > 250 ? `\n… ${files.length - 250} more; use list_files.` : ""}
 ${p.settings.instructions ? `\nThe owner's instructions for this project:\n${p.settings.instructions}\n` : ""}
 How to work:
+- Every file you read and every step costs the user money. Search first, open only the files the request needs, use from_line on long files, and never open a file twice. If the request is broad ("check the app"), look at the few most important files, report, and offer to go deeper.
 - Read the relevant files before changing them, and match the project's own style, libraries and structure.
 - For anything beyond a small fix, call update_plan first, then keep it current.
 - Make the change with edit_file or write_file. Edits stay in the workspace: nothing reaches GitHub or Vercel until the user commits, so never say something was pushed or deployed.

@@ -6,6 +6,7 @@ import { api, forget, useApi } from "@/components/api";
 import { ago, errText, useT } from "@/components/i18n";
 import { Field, Problem, Rows, Sheet, Spin, useUi } from "@/components/ui";
 import { Glyph } from "@/components/Models";
+import Connectors from "@/components/Connectors";
 import { Page } from "@/components/Shell";
 type Res = { connections: { provider: "github" | "vercel"; meta: { login?: string; via?: string }; created_at: string }[]; ai: { ok: boolean; models: number; error?: string }; sandbox: boolean; canRun: boolean; oauth: boolean };
 function Connect() {
@@ -24,6 +25,7 @@ function Connect() {
         <Card icon={<Triangle size={26} fill="currentColor" />} name="Vercel" about={t("النشر ومتابعة النسخ", "Deployments and their status")} ok={!!vc} status={since(vc)}><button className={vc ? "btn-soft" : "btn-red"} onClick={() => (vc ? drop("vercel") : setForm("vercel"))}>{vc ? t("فك الربط", "Disconnect") : t("اربط Vercel", "Connect Vercel")}</button></Card>
         <Card icon={<SquareTerminal size={27} />} name={t("بيئة التشغيل", "Run environment")} about={t("جهاز معزول لكل مشروع: أوامر وبناء ومعاينة", "An isolated machine per project: commands, builds, preview")} ok={data.sandbox && data.canRun} status={!data.sandbox ? t("بتشتغل لحالها لما التطبيق يكون على Vercel.", "Works by itself once the app is hosted on Vercel.") : !data.canRun ? errText("sb_denied", undefined, ar) : ""} />
       </div>}
+      <Connectors />
       <Sheet open={!!form} onClose={() => { setForm(null); setToken(""); }} title={form === "github" ? t("ربط GitHub", "Connect GitHub") : t("ربط Vercel", "Connect Vercel")}>
         <form className="space-y-4" onSubmit={save}>
           <ol className="list-decimal space-y-2 ps-5 text-[14.5px] leading-7 text-[#c4c8d1] marker:text-glow">{form === "github" ? <><li>{t("افتح صفحة التوكن من الزر تحت.", "Open the token page below.")}</li><li>{t("Repository access: اختار المستودعات اللي بدك تشتغل عليها بس.", "Repository access: choose only the repositories you'll work on.")}</li><li>{t("Permissions: خلي Contents وPull requests على Read and write.", "Permissions: set Contents and Pull requests to Read and write.")}</li><li>{t("انسخ التوكن والصقه هون.", "Copy the token and paste it here.")}</li></> : <><li>{t("افتح صفحة التوكن من الزر تحت.", "Open the token page below.")}</li><li>{t("اكتب اسم، واختار الـ Scope تبع حسابك، ومدة انتهاء.", "Name it, choose your account as scope, and set an expiry.")}</li><li>{t("انسخ التوكن والصقه هون.", "Copy the token and paste it here.")}</li></>}</ol>

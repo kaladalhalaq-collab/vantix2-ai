@@ -1,6 +1,6 @@
 /** Provider-neutral shapes. A new provider implements `Provider` and is added to the registry; chat and agent stay as they are. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
-export type ModelInfo = { id: string; provider: string; name: string; line: string | null; createdAt: string; lifecycle: string; retiresAt: string | null; maxInput: number | null; maxOutput: number | null; images: boolean; pdf: boolean; efforts: Effort[]; thinking: boolean };
+export type ModelInfo = { id: string; provider: string; name: string; line: string | null; createdAt: string; lifecycle: string; retiresAt: string | null; maxInput: number | null; maxOutput: number | null; images: boolean; pdf: boolean; efforts: Effort[]; thinking: boolean; price?: { in: number; out: number } | null };
 export type Params = { effort?: Effort; maxTokens?: number; system?: string };
 export type Block = { type: string; [k: string]: unknown };
 export type Turn = { role: "user" | "assistant"; content: Block[] };

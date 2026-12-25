@@ -1,4 +1,5 @@
 import { requireAdmin, adminDb, sysSettings, audit } from "@/lib/db";
+import { DEFAULT_CAP } from "@/lib/ai/pricing";
 import { HttpError, json, route, uuid } from "@/lib/http";
 export const GET = route(async () => {
   await requireAdmin(); const db = adminDb(), day = new Date(); day.setUTCHours(0, 0, 0, 0);
@@ -10,7 +11,7 @@ export const PATCH = route(async (req) => {
   const me = await requireAdmin(), b = await json(req), db = adminDb();
   if (b.settings && typeof b.settings === "object") {
     const s = b.settings as Record<string, unknown>;
-    const data = { signup: ["open", "approval", "closed"].includes(String(s.signup)) ? s.signup : "approval", dailyTokens: Math.max(0, Math.round(Number(s.dailyTokens) || 0)) || 200_000, ...(typeof s.defaultModel === "string" && s.defaultModel ? { defaultModel: s.defaultModel.slice(0, 100) } : {}), models: Array.isArray(s.models) ? s.models.map(String).slice(0, 60) : [] };
+    const data = { signup: ["open", "approval", "closed"].includes(String(s.signup)) ? s.signup : "approval", dailyTokens: Math.max(0, Math.round(Number(s.dailyTokens) || 0)) || 200_000, cap: Number.isFinite(Number(s.cap ?? NaN)) ? Math.min(100, Math.max(0, Math.round(Number(s.cap) * 100) / 100)) : DEFAULT_CAP, ...(typeof s.defaultModel === "string" && s.defaultModel ? { defaultModel: s.defaultModel.slice(0, 100) } : {}), models: Array.isArray(s.models) ? s.models.map(String).slice(0, 60) : [] };
     await db.from("nx_settings").update({ data, updated_at: new Date().toISOString() }).eq("id", 1); await audit(me.id, "admin.settings", data); return;
   }
   const id = uuid(b.user), { data: u } = await db.from("nx_profiles").select("id,role,email").eq("id", id).maybeSingle();

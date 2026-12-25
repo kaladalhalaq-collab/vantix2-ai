@@ -1,23 +1,26 @@
 import "server-only";
-import { adminDb, audit, userDb, type Me } from "./db";
+import { adminDb, audit, sysSettings, userDb, type Me } from "./db";
 import { HttpError, errorBody, uuid } from "./http";
-import { fit, normalize } from "./ai/context";
+import { estimate, fit, normalize } from "./ai/context";
+import { costOf, DEFAULT_CAP, nextCost } from "./ai/pricing";
 import { providerOf, resolveModel } from "./ai/registry";
 import { checkAllowance, track } from "./ai/usage";
 import type { Block, Params } from "./ai/types";
 import { execute, slim, systemPrompt, toolUses, TOOLS, verdict } from "./agent";
+import { CONNECTOR_TOOLS, openConnectors } from "./mcp";
 import { canRun } from "./sandbox";
 import { openWorkspace, touch, type Workspace } from "./workspace";
 
 export type Conversation = { id: string; user_id: string; project_id: string | null; kind: "chat" | "agent"; title: string; model: string; params: Params; pinned: boolean; archived: boolean; created_at: string; updated_at: string };
 export type ToolState = { ok?: boolean; text?: string; change?: ReturnType<typeof slim>; denied?: boolean };
-export type Message = { id: string; seq: number; role: "user" | "assistant"; content: Block[]; meta: { model?: string; stop?: string; tools?: Record<string, ToolState>; pending?: string[]; results?: boolean; dropped?: number }; created_at: string };
+export type Message = { id: string; seq: number; role: "user" | "assistant"; content: Block[]; meta: { model?: string; stop?: string; tools?: Record<string, ToolState>; pending?: string[]; results?: boolean; dropped?: number; cost?: number; priced?: boolean; ctx?: number; grants?: number; always?: string[] }; created_at: string };
 export type ClientEvent =
   | { t: "user"; message: Message } | { t: "text"; v: string } | { t: "thinking"; v: string } | { t: "message"; message: Message } | { t: "tool"; id: string; name: string } | { t: "out"; id: string; v: string }
-  | { t: "result"; id: string; state: ToolState } | { t: "approve"; ids: string[] } | { t: "title"; v: string } | { t: "trim"; n: number } | { t: "error"; code: string; detail?: string } | { t: "done"; why: "end" | "approve" | "continue" | "stopped" | "limit" | "refusal" };
-export type Ask = { conversationId: unknown; action: unknown; text?: unknown; files?: unknown; messageId?: unknown; decisions?: unknown };
+  | { t: "result"; id: string; state: ToolState } | { t: "approve"; ids: string[]; always?: string[] } | { t: "title"; v: string } | { t: "trim"; n: number } | { t: "cost"; spent: number; limit: number; next: number } | { t: "error"; code: string; detail?: string } | { t: "done"; why: "end" | "approve" | "continue" | "stopped" | "limit" | "refusal" | "cost" };
+export type Ask = { conversationId: unknown; action: unknown; text?: unknown; files?: unknown; messageId?: unknown; decisions?: unknown; more?: unknown };
 
 const COLS = "id,seq,role,content,meta,created_at", STEP_MAX = 40, TIME_MAX = 225_000;
+const isLink = (n: string) => n === "use_connector" || n === "connector_tools";
 const files = new Map<string, Block>();
 /** A stored attachment as the provider's content block. Read through the user's own storage access. */
 async function load(b: Block): Promise<Block> {
@@ -35,7 +38,7 @@ async function load(b: Block): Promise<Block> {
 const CHAT_SYSTEM = `You are the assistant inside NEXUS AI, an app for chatting and building software. Answer in the language the user writes in (Arabic dialects included). Lead with the answer, keep it as short as the question allows, and use Markdown; put code in fenced blocks with the language named. Say when you are not sure. In this chat you cannot open repositories, run code or browse the web; for work on real project files, point the user to Developer Studio.`;
 
 /** Runs one request to the end, emitting events as they happen. Everything the user sees is also saved. */
-export async function converse(me: Me, ask: Ask, signal: AbortSignal, emit: (e: ClientEvent) => void) {
+export async function converse(me: Me, ask: Ask, signal: AbortSignal, emit: (e: ClientEvent) => void, origin: string) {
   const db = await userDb(), id = uuid(ask.conversationId), t0 = Date.now();
   const { data: conv } = await db.from("nx_conversations").select("*").eq("id", id).maybeSingle() as { data: Conversation | null };
   if (!conv) throw new HttpError(404, "conversation");
@@ -44,6 +47,7 @@ export async function converse(me: Me, ask: Ask, signal: AbortSignal, emit: (e: 
   const lock = await adminDb().rpc("nx_lock", { p_user: me.id, p_conv: id, p_seconds: 300 });
   if (lock.error) throw new HttpError(500, "schema");
   if (!lock.data) throw new HttpError(409, "busy");
+  const links = await openConnectors(me, origin);
   try {
     const list = async () => { const { data, error } = await db.from("nx_messages").select(COLS).eq("conversation_id", id).order("seq"); if (error) throw new HttpError(500, "schema"); return data as Message[]; };
     const add = async (role: Message["role"], content: Block[], meta: Message["meta"] = {}) => { const { data, error } = await db.from("nx_messages").insert({ conversation_id: id, user_id: me.id, role, content, meta }).select(COLS).single(); if (error) throw new HttpError(400, "save", error.message); return data as Message; };
@@ -70,34 +74,41 @@ export async function converse(me: Me, ask: Ask, signal: AbortSignal, emit: (e: 
 
     let w: Workspace | null = null, runs = false;
     if (conv.kind === "agent") { if (!conv.project_id) throw new HttpError(404, "project"); w = await openWorkspace(me, conv.project_id); await touch(conv.project_id); try { canRun(me); runs = true; } catch { /* the agent is told */ } }
-    const tools = w ? (runs ? TOOLS : TOOLS.filter((t) => t.name !== "run_command")) : undefined;
+    const own = w ? (runs ? TOOLS : TOOLS.filter((t) => t.name !== "run_command")) : [], used = rows.some((r) => r.content.some((b) => b.type === "tool_use" && isLink(String(b.name))));
+    const all = [...own, ...(links.any || used ? CONNECTOR_TOOLS : [])], tools = all.length ? all : undefined;
+    const judge = (n: string, i: Record<string, unknown>) => (n === "use_connector" ? links.verdict(i) : verdict(n, i));
     const custom = typeof conv.params.system === "string" ? conv.params.system.slice(0, 4000) : "";
-    const system = `${w ? systemPrompt(w, runs) : CHAT_SYSTEM}${custom ? `\n\nThe user's own instructions for this conversation:\n${custom}` : ""}`;
+    const system = `${w ? systemPrompt(w, runs) : CHAT_SYSTEM}${links.prompt()}${custom ? `\n\nThe user's own instructions for this conversation:\n${custom}` : ""}`;
     const decisions = (ask.decisions && typeof ask.decisions === "object" ? ask.decisions : {}) as Record<string, unknown>;
+
+    // ── what this request has cost so far, and how far it may go without asking
+    const cap = (await sysSettings()).cap ?? DEFAULT_CAP, start = () => rows.findLastIndex((r) => r.role === "user" && !r.meta.results), from = rows[start()];
+    if (action === "resume" && ask.more === true && from) { from.meta = { ...from.meta, grants: (from.meta.grants ?? 0) + 1 }; await setMeta(from); }
 
     // ── model → tools → model, until it is done, needs the user, or this request's time is up
     for (let step = 0; ; step++) {
       const last = rows[rows.length - 1];
-      const calls = last?.role === "assistant" && w ? toolUses(last.content) : [];
+      const calls = last?.role === "assistant" && tools ? toolUses(last.content) : [];
       if (calls.length && last.meta.stop === "tool_use") {
         const states = { ...(last.meta.tools ?? {}) }, waiting: string[] = [];
         for (const c of calls) {
           if (states[c.id]) continue;
           if (signal.aborted) break;
           const say = decisions[c.id];
-          if (verdict(c.name, c.input) === "ask" && say !== "yes") {
+          if (judge(c.name, c.input) === "ask" && say !== "yes" && say !== "always") {
             if (say !== "no") { waiting.push(c.id); continue; }
             states[c.id] = { ok: false, denied: true, text: "The user declined this. Do not try it again another way; ask or continue without it." };
           } else {
-            if (say === "yes") await audit(me.id, "approve", { tool: c.name, target: String(c.input.command ?? c.input.path ?? "").slice(0, 300) }, conv.project_id);
-            const r = await execute(w!, c.name, c.input, { signal, onOut: (v) => emit({ t: "out", id: c.id, v }) });
+            if (say === "yes" || say === "always") await audit(me.id, "approve", { tool: c.name, target: String(c.input.command ?? c.input.path ?? (c.input.connector ? `${c.input.connector}: ${c.input.tool}` : "")).slice(0, 300) }, conv.project_id);
+            if (say === "always" && c.name === "use_connector") await links.allow(c.input);
+            const r = isLink(c.name) ? await links.run(c.name, c.input, signal) : !w ? { text: "Not available here.", error: true, change: undefined } : await execute(w, c.name, c.input, { signal, onOut: (v) => emit({ t: "out", id: c.id, v }) });
             states[c.id] = { ok: !r.error, text: r.text, change: slim(r.change) };
           }
           last.meta = { ...last.meta, tools: { ...states } }; await setMeta(last);
           emit({ t: "result", id: c.id, state: { ...states[c.id], text: states[c.id].text?.slice(0, 8000) } });
         }
         if (signal.aborted) return emit({ t: "done", why: "stopped" });
-        if (waiting.length) { last.meta = { ...last.meta, tools: states, pending: waiting }; await setMeta(last); emit({ t: "approve", ids: waiting }); return emit({ t: "done", why: "approve" }); }
+        if (waiting.length) { last.meta = { ...last.meta, tools: states, pending: waiting, always: calls.filter((c) => c.name === "use_connector" && links.mayAlways(c.input)).map((c) => c.id) }; await setMeta(last); emit({ t: "approve", ids: waiting, always: last.meta.always }); return emit({ t: "done", why: "approve" }); }
         if (last.meta.pending) { last.meta = { ...last.meta, pending: undefined }; await setMeta(last); }
         rows.push(await add("user", calls.map((c): Block => ({ type: "tool_result", tool_use_id: c.id, content: states[c.id]?.text || "(no output)", ...(states[c.id]?.ok === false ? { is_error: true } : {}) })), { results: true }));
       } else if (last?.role === "assistant" && step === 0 && last.meta.stop !== "pause_turn") return emit({ t: "done", why: "end" });
@@ -109,13 +120,23 @@ export async function converse(me: Me, ask: Ask, signal: AbortSignal, emit: (e: 
       const room = (model.maxInput ?? 200_000) - Math.min(conv.params.maxTokens ?? 16_000, model.maxOutput ?? 16_000) - 8_000;
       const { turns: sent, dropped } = fit(turns, room);
       if (dropped && !step) emit({ t: "trim", n: dropped });
+      if (cap > 0) {
+        const spent = rows.slice(start()).reduce((n, r) => n + (r.meta.cost ?? 0), 0), limit = () => cap * (1 + (from?.meta.grants ?? 0));
+        const prev = rows.findLast((r) => r.role === "assistant"), warm = !!prev?.meta.ctx && prev.meta.model === model.id && Date.now() - Date.parse(prev.created_at) < 290_000;
+        const fresh = warm ? estimate(turns[turns.length - 1].content) : sent.reduce((n, x) => n + estimate(x.content), 0) + Math.ceil(system.length / 3);
+        const next = nextCost(model.id, warm ? prev!.meta.ctx! : 0, fresh);
+        // the user was shown this step's price and said go on: allow all of it, not only one more limit
+        if (!step && ask.more === true && from && spent + next > limit()) { from.meta = { ...from.meta, grants: Math.ceil((spent + next) / cap) }; await setMeta(from); }
+        if (spent + next > limit()) { emit({ t: "cost", spent, limit: limit(), next }); return emit({ t: "done", why: "cost" }); }
+      }
       const res = await providerOf(model).stream({ model, system, turns: sent, params: conv.params, tools, signal, onEvent: (e) => emit(e.type === "text" ? { t: "text", v: e.text } : e.type === "thinking" ? { t: "thinking", v: e.text } : { t: "tool", id: e.id, name: e.name }) });
       await track(me, res.model, res.usage, id, conv.project_id);
-      if (res.content.length) { const m = await add("assistant", res.content, { model: model.id, stop: res.stop }); rows.push(m); emit({ t: "message", message: m }); }
+      const paid = costOf(res.model, res.usage), ctx = res.usage.input + res.usage.cacheRead + res.usage.cacheWrite + res.usage.output;
+      if (res.content.length) { const m = await add("assistant", res.content, { model: model.id, stop: res.stop, cost: paid.usd, priced: paid.known, ctx }); rows.push(m); emit({ t: "message", message: m }); }
       if (res.stop === "tool_use" || res.stop === "pause_turn") continue;
       return emit({ t: "done", why: res.stop === "stopped" ? "stopped" : res.stop === "refusal" ? "refusal" : res.stop === "max_tokens" || res.stop === "model_context_window_exceeded" ? "limit" : "end" });
     }
-  } finally { await adminDb().from("nx_conversations").update({ busy_until: null }).eq("id", id); }
+  } finally { links.close(); await adminDb().from("nx_conversations").update({ busy_until: null }).eq("id", id); }
 }
 /** Newline-delimited JSON over one response. */
 export function ndjson<T>(req: Request, fn: (emit: (e: T) => void, signal: AbortSignal) => Promise<void>, onError: (code: string, detail?: string) => T) {

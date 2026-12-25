@@ -18,7 +18,7 @@ let svc: SupabaseClient | null = null;
 export const adminDb = () => (svc ??= createClient(env.supabaseUrl, env.supabaseService, { auth: { persistSession: false, autoRefreshToken: false } }));
 
 export type Me = { id: string; email: string; name: string; role: "owner" | "admin" | "member"; status: "active" | "pending" | "blocked"; daily_tokens: number | null; can_run: boolean; prefs: Record<string, unknown> };
-export type SysSettings = { signup?: "open" | "approval" | "closed"; dailyTokens?: number; defaultModel?: string; models?: string[] };
+export type SysSettings = { signup?: "open" | "approval" | "closed"; dailyTokens?: number; cap?: number; defaultModel?: string; models?: string[] };
 
 export const sysSettings = cache(async (): Promise<SysSettings> => ((await adminDb().from("nx_settings").select("data").eq("id", 1).maybeSingle()).data?.data ?? {}) as SysSettings);
 

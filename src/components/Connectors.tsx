@@ -1,0 +1,45 @@
+"use client";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ExternalLink, Plus } from "lucide-react";
+import { api, useApi } from "./api";
+import { useT } from "./i18n";
+import { buzz, Field, Problem, Rows, Sheet, Spin, Switch, useUi } from "./ui";
+import { KNOWN } from "@/lib/connector-policy";
+type Conn = { id: string; name: string; url: string; state: "auth" | "ready"; enabled: boolean; allowed: string[]; tools: { name: string; about: string; reads: boolean; always: boolean }[] };
+/** A lettered tile of our own; services' logos are not ours to use. */
+const Tile = ({ name, on }: { name: string; on?: boolean }) => <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border text-[17px] font-extrabold ${on ? "border-glow/50 bg-glow/15 text-[#ff8096]" : "border-white/10 bg-black/40 text-[#c4c8d1]"}`} aria-hidden>{[...name][0]?.toUpperCase()}</span>;
+export default function Connectors() {
+  const { t, ar } = useT(), { toast, ask } = useUi(), sp = useSearchParams(), told = useRef(false), { data, error, reload } = useApi<{ connectors: Conn[] }>("/api/connectors");
+  const [add, setAdd] = useState<{ name: string; url: string; token: string; known: boolean } | null>(null), [busy, setBusy] = useState(""), [open, setOpen] = useState<string | null>(null), [list, setList] = useState(false), cur = data?.connectors.find((c) => c.id === open);
+  useEffect(() => { if (told.current) return; const ok = sp.get("mcp"), bad = sp.get("mcp_error"); if (!ok && !bad) return; told.current = true; if (ok) toast.ok(t(`انربط ${ok}`, `${ok} connected`)); else toast.err({ code: bad }); history.replaceState(null, "", "/connect"); void reload(); }, [sp, t, toast, reload]);
+  const link = async (key: string, body: object) => { if (busy) return; buzz(); setBusy(key); try { const r = await api<{ authorize?: string }>("/api/connectors", { body }); if (r.authorize) return void (location.href = r.authorize); await reload(); setAdd(null); setOpen(null); toast.ok(t("انربطت الخدمة", "Connected")); } catch (e) { toast.err(e); void reload(); } setBusy(""); };
+  const save = async (id: string, set: object) => { try { await api("/api/connectors", { method: "PATCH", body: { id, ...set } }); await reload(); } catch (e) { toast.err(e); } };
+  const drop = async (c: Conn) => { if (!(await ask({ title: t(`فك ربط ${c.name}؟`, `Disconnect ${c.name}?`), body: t("بينحذف الإذن المحفوظ عنا. بياناتك بالخدمة نفسها ما بتتأثر.", "The access we saved is deleted. Your data in the service isn't touched."), yes: t("فك الربط", "Disconnect"), danger: true }))) return; try { await api(`/api/connectors?id=${c.id}`, { method: "DELETE" }); setOpen(null); await reload(); } catch (e) { toast.err(e); } };
+  const left = KNOWN.filter((k) => !data?.connectors.some((c) => c.url === k.url)), shown = list ? left : left.slice(0, 5);
+  return (
+    <section className="mt-9">
+      <h2 className="text-[19px] font-bold">{t("خدمات ثانية", "More services")}</h2>
+      <p className="mb-4 mt-1 text-[14px] leading-7 text-muted">{t("اربط أي خدمة بتدعم MCP، وClaude بيستعملها بالمحادثة وبالاستوديو. أي تغيير بيستنى موافقتك.", "Connect any service that supports MCP and Claude can use it in chat and Studio. Anything that makes a change waits for your approval.")}</p>
+      {error && !data ? <Problem error={error} retry={reload} /> : !data ? <Rows n={3} h={68} /> : <div className="space-y-3">
+        {data.connectors.length > 0 && <div className="card divide-y divide-white/[.07] overflow-hidden">{data.connectors.map((c) => <button key={c.id} className="row py-3" onClick={() => setOpen(c.id)}><Tile name={c.name} on={c.state === "ready" && c.enabled} /><span className="min-w-0 flex-1"><b className="block truncate text-[15.5px]">{c.name}</b><span className="block truncate text-[13px] text-muted">{c.state === "auth" ? t("بدها تسجيل دخول", "Needs sign-in") : !c.enabled ? t("موقوفة", "Off") : t(`الأدوات: ${c.tools.length}`, `${c.tools.length} tools`)}</span></span><span className={`h-2.5 w-2.5 rounded-full ${c.state === "auth" ? "bg-warn" : c.enabled ? "bg-good" : "bg-white/25"}`} aria-hidden /></button>)}</div>}
+        <div className="card divide-y divide-white/[.07] overflow-hidden">
+          {shown.map((k) => <button key={k.url} className="row py-3" disabled={!!busy} onClick={() => (k.token === "need" ? setAdd({ name: k.name, url: k.url, token: "", known: true }) : void link(k.url, { name: k.name, url: k.url }))}><Tile name={k.name} /><span className="min-w-0 flex-1"><b dir="ltr" className="block truncate text-start text-[15.5px]">{k.name}</b><span className="block truncate text-[13px] text-muted">{ar ? k.ar : k.en}</span></span>{busy === k.url ? <Spin /> : <span className="chip min-h-[30px] bg-glow/15 px-3 text-[13px] text-[#ff8096]">{t("اربط", "Connect")}</span>}</button>)}
+          {left.length > 5 && !list && <button className="row justify-center font-semibold text-muted" onClick={() => setList(true)}>{t(`كل الخدمات (${left.length})`, `All services (${left.length})`)}<ChevronDown size={17} /></button>}
+        </div>
+        <button className="btn-soft w-full" onClick={() => setAdd({ name: "", url: "", token: "", known: false })}><Plus size={18} />{t("ضيف خدمة برابطها", "Add a service by its address")}</button>
+      </div>}
+      <Sheet open={!!add} onClose={() => setAdd(null)} title={add?.known ? t(`ربط ${add.name}`, `Connect ${add.name}`) : t("ضيف خدمة", "Add a service")}>{add && <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void link("form", { name: add.name, url: add.url, token: add.token }); }}>
+        {!add.known && <><p className="text-[14px] leading-7 text-[#c4c8d1]">{t("بتلاقي رابط الـ MCP بصفحة المطورين تبع الخدمة. اربط بس خدمات بتثق فيها: اللي بينبعت إلها بيوصل لأصحابها.", "The service's developer page lists its MCP address. Only connect services you trust: what is sent to them reaches their owners.")}</p>
+          <Field label={t("الاسم", "Name")}><input className="field" dir="auto" required maxLength={40} value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
+          <Field label={t("رابط MCP", "MCP address")}><input className="field text-left font-mono" dir="ltr" type="url" inputMode="url" required placeholder="https://example.com/mcp" value={add.url} onChange={(e) => setAdd({ ...add, url: e.target.value })} /></Field></>}
+        <Field label={add.known ? t("مفتاح الخدمة", "The service's key") : t("توكن (إذا الخدمة بتطلبه)", "Token (if the service asks for one)")} hint={t("بينحفظ مشفّر على السيرفر وما بيرجع للمتصفح. إذا تركته فاضي بتفتحلك صفحة دخول الخدمة لما تلزم.", "Stored encrypted on the server and never sent back. Leave it empty to sign in on the service's own page when needed.")}><input className="field text-left font-mono" dir="ltr" type="password" autoComplete="off" required={add.known} value={add.token} onChange={(e) => setAdd({ ...add, token: e.target.value })} /></Field>
+        <button className="btn-red w-full" disabled={!!busy}>{busy && <Spin />}{t("اربط", "Connect")}</button></form>}</Sheet>
+      <Sheet open={!!cur} onClose={() => setOpen(null)} title={cur?.name ?? ""} tall={cur?.state === "ready"} foot={cur && <div className="grid grid-cols-2 gap-2.5"><button className="btn-line" onClick={() => void drop(cur)}>{t("فك الربط", "Disconnect")}</button><button className={cur.state === "auth" ? "btn-red" : "btn-soft"} disabled={!!busy} onClick={() => void link(cur.id, { id: cur.id })}>{busy === cur.id ? <Spin /> : cur.state === "auth" ? <ExternalLink size={17} /> : null}{cur.state === "auth" ? t("سجّل دخول", "Sign in") : t("حدّث الأدوات", "Refresh tools")}</button></div>}>{cur && <>
+        <p dir="ltr" className="break-all text-start font-mono text-[12.5px] text-muted">{cur.url}</p>
+        {cur.state === "ready" && <><Switch on={cur.enabled} onChange={(v) => void save(cur.id, { enabled: v })} label={t("استعملها بالمحادثات", "Use in conversations")} />
+          <h3 className="mb-1 mt-4 font-bold">{t("الأدوات", "Tools")}</h3><p className="mb-2 text-[13px] leading-6 text-muted">{t("المفعّل بيشتغل بدون ما يسألك. الأدوات اللي بتحذف أو بتدفع أو بتبعت بتسأل دايماً.", "A tool that is on runs without asking. Tools that delete, pay or send always ask.")}</p>
+          <div className="divide-y divide-white/[.07]">{cur.tools.map((x) => x.always ? <Switch key={x.name} on={cur.allowed.includes(x.name)} onChange={(v) => void save(cur.id, { allowed: v ? [...cur.allowed, x.name] : cur.allowed.filter((y) => y !== x.name) })} label={x.name} sub={x.about} /> : <div key={x.name} className="flex min-h-[54px] items-center justify-between gap-4 py-2"><span className="min-w-0"><span className="block break-words text-[15px] font-semibold">{x.name}</span><span dir="auto" className="block text-[13px] leading-5 text-muted">{x.about}</span></span><span className="chip shrink-0 bg-white/[.08] text-muted">{t("بتسأل", "Asks")}</span></div>)}</div></>}</>}</Sheet>
+    </section>
+  );
+}

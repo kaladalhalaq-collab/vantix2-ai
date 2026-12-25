@@ -1,6 +1,6 @@
 "use client";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, Check, ChevronDown, Circle, CircleDot, Copy, FilePlus2, FileSearch, FileText, FolderTree, ListChecks, Mic, Paperclip, Pencil, Play, RefreshCw, Search, Square, Terminal, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowUp, Check, ChevronDown, Circle, CircleDot, Copy, FilePlus2, FileSearch, FileText, FolderTree, ListChecks, Mic, Paperclip, Pencil, Play, Plug, RefreshCw, Search, Square, Terminal, Trash2, X } from "lucide-react";
 import { createBrowserClient } from "@supabase/ssr";
 import { api, ApiError, stream } from "./api";
 import { errText, useT } from "./i18n";
@@ -10,17 +10,19 @@ import Diff, { counts } from "./Diff";
 import type { ClientEvent, Conversation, Message, ToolState } from "@/lib/engine";
 import type { Block } from "@/lib/ai/types";
 
+/** Dollars, short: under a cent is said in words rather than shown as $0.00. */
+const money = (n: number, ar: boolean) => n < 0.01 ? (ar ? "أقل من سنت" : "under 1 cent") : `$${n.toFixed(2)}`;
 type Call = { id: string; name: string; input: Record<string, unknown> };
 type Live = { text: string; thinking: string; tools: { id: string; name: string }[] };
 type Att = { path: string; name: string; media: string; size: number };
 export const browserDb = () => createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 const textOf = (b: Block[]) => b.filter((x) => x.type === "text").map((x) => String(x.text)).join("\n\n");
-const ICON: Record<string, typeof Play> = { update_plan: ListChecks, list_files: FolderTree, read_file: FileText, search: FileSearch, write_file: FilePlus2, edit_file: Pencil, delete_file: Trash2, run_command: Terminal };
+const ICON: Record<string, typeof Play> = { update_plan: ListChecks, list_files: FolderTree, read_file: FileText, search: FileSearch, write_file: FilePlus2, edit_file: Pencil, delete_file: Trash2, run_command: Terminal, connector_tools: Plug, use_connector: Plug };
 
 function Plan({ steps }: { steps: { title: string; status: string }[] }) { return <ul className="card divide-y divide-white/[.06] px-4">{steps.map((s, i) => <li key={i} className="flex min-h-[44px] items-center gap-3 py-2 text-[14.5px]">{s.status === "done" ? <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-good text-[#04130b]"><Check size={13} strokeWidth={3} /></span> : s.status === "doing" ? <CircleDot size={20} className="shrink-0 text-glow" /> : <Circle size={20} className="shrink-0 text-white/25" />}<span dir="auto" className={s.status === "done" ? "text-[#c4c8d1]" : s.status === "todo" ? "text-muted" : "font-semibold"}>{s.title}</span></li>)}</ul>; }
-const ToolCard = memo(function ToolCard({ call, state, out, pending, decide, running }: { call: Call; state?: ToolState; out?: string; pending: boolean; decide?(v: "yes" | "no"): void; running: boolean }) {
-  const { t } = useT(), [open, setOpen] = useState(false), I = ICON[call.name] ?? Play, target = String(call.input.command ?? call.input.path ?? call.input.query ?? call.input.folder ?? "");
-  const label: Record<string, string> = { list_files: t("بيتصفح الملفات", "Listing files"), read_file: t("بيقرأ", "Reading"), search: t("بيبحث", "Searching"), write_file: t("كتب", "Wrote"), edit_file: t("عدّل", "Edited"), delete_file: t("حذف", "Delete"), run_command: t("أمر", "Command") };
+const ToolCard = memo(function ToolCard({ call, state, out, pending, always, decide, running }: { call: Call; state?: ToolState; out?: string; pending: boolean; always?: boolean; decide?(v: "yes" | "no" | "always"): void; running: boolean }) {
+  const { t } = useT(), [open, setOpen] = useState(false), I = ICON[call.name] ?? Play, link = call.name === "use_connector" || call.name === "connector_tools", target = String(link ? `${call.input.connector ?? ""}${call.input.tool ? ` / ${call.input.tool}` : ""}` : call.input.command ?? call.input.path ?? call.input.query ?? call.input.folder ?? "");
+  const label: Record<string, string> = { list_files: t("بيتصفح الملفات", "Listing files"), read_file: t("بيقرأ", "Reading"), search: t("بيبحث", "Searching"), write_file: t("كتب", "Wrote"), edit_file: t("عدّل", "Edited"), delete_file: t("حذف", "Delete"), run_command: t("أمر", "Command"), connector_tools: t("بيتعرّف على", "Looking up"), use_connector: t("خدمة", "Service") };
   const ch = state?.change, n = useMemo(() => (ch && !("big" in ch) ? counts(ch.before, ch.after) : null), [ch]), body = out ?? state?.text;
   useEffect(() => { if (pending) setOpen(true); }, [pending]);
   return (
@@ -32,12 +34,13 @@ const ToolCard = memo(function ToolCard({ call, state, out, pending, decide, run
       </button>
       {open && <div className="border-t border-white/[.07]">
         {call.name === "run_command" && <pre dir="ltr" className="whitespace-pre-wrap break-all px-3.5 pt-3 text-left font-mono text-[13px]">$ {target}</pre>}
-        {pending && call.name === "run_command" && !!call.input.reason && <p dir="auto" className="px-3.5 pt-2 text-[14px] text-[#c4c8d1]">{String(call.input.reason)}</p>}
+        {pending && (call.name === "run_command" || link) && !!call.input.reason && <p dir="auto" className="px-3.5 pt-2 text-[14px] text-[#c4c8d1]">{String(call.input.reason)}</p>}
+        {call.name === "use_connector" && <pre dir="ltr" className="scrolly max-h-64 overflow-auto whitespace-pre-wrap break-words px-3.5 pt-3 text-left font-mono text-[12.5px]">{JSON.stringify(call.input.input ?? {}, null, 2).slice(0, 8000)}</pre>}
         {pending && call.name === "write_file" && <pre dir="ltr" className="scrolly max-h-64 overflow-auto p-3.5 text-left font-mono text-[12.5px]">{String(call.input.content ?? "").slice(0, 8000)}</pre>}
         {pending && call.name === "edit_file" && <Diff before={String(call.input.old_text ?? "")} after={String(call.input.new_text ?? "")} />}
         {ch && !("big" in ch) ? <div className="scrolly max-h-80 overflow-y-auto"><Diff before={ch.before} after={ch.after} /></div> : body && !(pending && !out) && <pre dir="ltr" className="scrolly max-h-72 overflow-auto whitespace-pre-wrap break-words p-3.5 text-left font-mono text-[12.5px] leading-[1.6] text-[#b9bec9]">{body.slice(-12_000)}</pre>}
       </div>}
-      {pending && decide && <div className="grid grid-cols-2 gap-2.5 p-3"><button className="btn-soft" onClick={() => decide("no")}>{t("ارفض", "Decline")}</button><button className="btn-red" onClick={() => decide("yes")}>{t("وافق", "Approve")}</button></div>}
+      {pending && decide && <div className="grid grid-cols-2 gap-2.5 p-3"><button className="btn-soft" onClick={() => decide("no")}>{t("ارفض", "Decline")}</button><button className="btn-red" onClick={() => decide("yes")}>{t("وافق", "Approve")}</button>{always && <button className="col-span-2 min-h-[44px] text-[14px] font-semibold text-[#c4c8d1]" onClick={() => decide("always")}>{t("وافق دايماً على هالأداة", "Always allow this tool")}</button>}</div>}
     </div>
   );
 });
@@ -45,16 +48,16 @@ function Thinking({ text, live }: { text: string; live?: boolean }) { const { t 
 
 export default function Thread({ conversation, onConversation, project, hint, onChanged, initial }: { conversation: Conversation | null; onConversation?(c: Partial<Conversation>): void; project?: string; hint: React.ReactNode; onChanged?(): void; initial?: string }) {
   const { ar, t } = useT(), { toast } = useUi(), id = conversation?.id ?? null;
-  const [msgs, setMsgs] = useState<Message[] | null>(null), [loadErr, setLoadErr] = useState<ApiError | null>(null), [live, setLive] = useState<Live | null>(null), [outs, setOuts] = useState<Record<string, string>>({}), [err, setErr] = useState<{ code: string; detail?: string } | null>(null), [note, setNote] = useState("");
+  const [msgs, setMsgs] = useState<Message[] | null>(null), [loadErr, setLoadErr] = useState<ApiError | null>(null), [live, setLive] = useState<Live | null>(null), [outs, setOuts] = useState<Record<string, string>>({}), [err, setErr] = useState<{ code: string; detail?: string } | null>(null), [note, setNote] = useState(""), [held, setHeld] = useState<{ spent: number; limit: number; next: number } | null>(null);
   const [text, setText] = useState(""), [atts, setAtts] = useState<Att[]>([]), [up, setUp] = useState(0), [edit, setEdit] = useState<string | null>(null), [choice, setChoice] = useState<Record<string, string>>({});
   const abort = useRef<AbortController | null>(null), end = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), stick = useRef(true), area = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null), sent = useRef(false);
   const load = useCallback(async () => { if (!id) return; try { const r = await api<{ conversation: Conversation; messages: Message[] }>(`/api/conversations/${id}`); setMsgs(r.messages); setLoadErr(null); } catch (e) { setLoadErr(e as ApiError); } }, [id]);
-  useEffect(() => { setMsgs(null); setLive(null); setErr(null); setNote(""); void load(); return () => abort.current?.abort(); }, [load]);
+  useEffect(() => { setMsgs(null); setLive(null); setErr(null); setNote(""); setHeld(null); void load(); return () => abort.current?.abort(); }, [load]);
   useEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: "end" }); }, [msgs, live, outs]);
   const grow = () => { const a = area.current; if (a) { a.style.height = "auto"; a.style.height = `${Math.min(a.scrollHeight, 160)}px`; } }; useEffect(grow, [text]);
 
   const go = useCallback(async (body: Record<string, unknown>) => {
-    if (!id || abort.current) return; const ac = new AbortController(); abort.current = ac; stick.current = true; setErr(null); setNote(""); setLive({ text: "", thinking: "", tools: [] });
+    if (!id || abort.current) return; const ac = new AbortController(); abort.current = ac; stick.current = true; setErr(null); setNote(""); setHeld(null); setLive({ text: "", thinking: "", tools: [] });
     let again = false, buf = "", think = "", raf = 0; const flush = () => { raf = 0; const a = buf, b = think; buf = think = ""; setLive((l) => l && { ...l, text: l.text + a, thinking: l.thinking + b }); };
     try {
       await stream<ClientEvent>("/api/chat", { conversationId: id, ...body }, (e) => {
@@ -64,8 +67,9 @@ export default function Thread({ conversation, onConversation, project, hint, on
         else if (e.t === "tool") setLive((l) => l && { ...l, tools: [...l.tools, { id: e.id, name: e.name }] });
         else if (e.t === "out") setOuts((o) => ({ ...o, [e.id]: ((o[e.id] ?? "") + e.v).slice(-14_000) }));
         else if (e.t === "result") { setMsgs((m) => (m ?? []).map((x) => (x.role === "assistant" && x.content.some((b) => b.id === e.id) ? { ...x, meta: { ...x.meta, tools: { ...x.meta.tools, [e.id]: e.state } } } : x))); if (e.state.change || e.state.text?.includes("Files it changed")) onChanged?.(); }
-        else if (e.t === "approve") { buzz(); setMsgs((m) => (m ?? []).map((x, i, a) => (i === a.length - 1 ? { ...x, meta: { ...x.meta, pending: e.ids } } : x))); }
+        else if (e.t === "approve") { buzz(); setMsgs((m) => (m ?? []).map((x, i, a) => (i === a.length - 1 ? { ...x, meta: { ...x.meta, pending: e.ids, always: e.always } } : x))); }
         else if (e.t === "title") onConversation?.({ title: e.v }); else if (e.t === "trim") setNote(t("المحادثة طويلة: أقدم الرسائل ما انبعتت للنموذج هالمرة.", "Long conversation: the oldest messages weren't sent to the model this time."));
+        else if (e.t === "cost") { buzz(); setHeld({ spent: e.spent, limit: e.limit, next: e.next }); }
         else if (e.t === "error") setErr({ code: e.code, detail: e.detail });
         else if (e.t === "done") { if (e.why === "continue") again = true; else if (e.why === "limit") setNote(t("وقف عند الحد. اكبس «كمّل» إذا بدك يكمل.", "Stopped at the limit. Press Continue to go on.")); else if (e.why === "refusal") setNote(t("النموذج رفض يجاوب على هالطلب.", "The model declined this request.")); }
       }, ac.signal);
@@ -95,8 +99,10 @@ export default function Thread({ conversation, onConversation, project, hint, on
   const [canHear, setCanHear] = useState(false); useEffect(() => setCanHear("SpeechRecognition" in window || "webkitSpeechRecognition" in window), []);
 
   const all = msgs ?? [], shown = all.filter((m) => !m.meta.results), last = all[all.length - 1], stalled = !live && last?.role === "assistant" && last.meta.stop === "tool_use" && !last.meta.pending?.length;
+  /** What each request cost, keyed by the last message it produced. */
+  const costs = useMemo(() => { const out = new Map<string, { usd: number; known: boolean }>(); let usd = 0, known = true, any = false, tail = ""; const close = () => { if (any) out.set(tail, { usd, known }); usd = 0; known = true; any = false; }; for (const m of all) { if (m.role === "user" && !m.meta.results) close(); else if (m.role === "assistant") { tail = m.id; if (typeof m.meta.cost === "number") { any = true; usd += m.meta.cost; known &&= m.meta.priced !== false; } } } close(); return out; }, [all]);
   const plan = useMemo(() => { for (let i = all.length - 1; i >= 0; i--) { const c = all[i].content.findLast?.((b) => b.type === "tool_use" && b.name === "update_plan"); if (c) return { steps: ((c.input as { steps?: { title: string; status: string }[] }).steps ?? []), id: String(c.id) }; if (all[i].role === "user" && !all[i].meta.results) return null; } return null; }, [all]);
-  const decide = (m: Message, cid: string, v: "yes" | "no") => { buzz(); const next = { ...choice, [cid]: v }; setChoice(next); if ((m.meta.pending ?? []).every((x) => next[x])) { setChoice({}); void go({ action: "resume", decisions: next }); } };
+  const decide = (m: Message, cid: string, v: "yes" | "no" | "always") => { buzz(); const next = { ...choice, [cid]: v }; setChoice(next); if ((m.meta.pending ?? []).every((x) => next[x])) { setChoice({}); void go({ action: "resume", decisions: next }); } };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -114,14 +120,16 @@ export default function Thread({ conversation, onConversation, project, hint, on
           ) : (
             <div key={m.id} className="space-y-3">
               {m.content.map((b, i) => b.type === "thinking" && b.thinking ? <Thinking key={i} text={String(b.thinking)} /> : b.type === "text" ? <Md key={i} text={String(b.text)} /> : b.type === "tool_use" ? (b.name === "update_plan" ? (plan?.id === b.id ? <Plan key={i} steps={plan!.steps} /> : null) : (
-                <ToolCard key={String(b.id)} call={b as unknown as Call} state={m.meta.tools?.[String(b.id)]} out={outs[String(b.id)]} pending={!!m.meta.pending?.includes(String(b.id)) && !m.meta.tools?.[String(b.id)] && !live && !choice[String(b.id)]} decide={(v) => decide(m, String(b.id), v)} running={!!live && m === last && !m.meta.tools?.[String(b.id)]} />)) : null)}
+                <ToolCard key={String(b.id)} call={b as unknown as Call} state={m.meta.tools?.[String(b.id)]} out={outs[String(b.id)]} pending={!!m.meta.pending?.includes(String(b.id)) && !m.meta.tools?.[String(b.id)] && !live && !choice[String(b.id)]} always={!!m.meta.always?.includes(String(b.id))} decide={(v) => decide(m, String(b.id), v)} running={!!live && m === last && !m.meta.tools?.[String(b.id)]} />)) : null)}
               {m === last && !live && m.meta.stop !== "tool_use" && <div className="flex items-center text-muted"><button className="grid h-10 w-10 place-items-center" aria-label={t("نسخ الرد", "Copy reply")} onClick={() => void copy(textOf(m.content)).then((k) => k && toast.ok(t("انتسخ", "Copied")))}><Copy size={16} /></button><button className="grid h-10 w-10 place-items-center" aria-label={t("رد جديد", "Regenerate")} onClick={() => void go({ action: "regenerate" })}><RefreshCw size={16} /></button>{m.meta.model && <span dir="ltr" className="ps-1 font-mono text-[11.5px]">{m.meta.model}</span>}</div>}
+              {costs.has(m.id) && <p className="text-[12.5px] text-muted">{costs.get(m.id)!.known ? <>{live && m === last ? t("لحد هلأ تقريباً", "So far, about") : t("تكلفة الطلب تقريباً", "This request cost about")} <span dir="ltr" className="num">{money(costs.get(m.id)!.usd, ar)}</span></> : t("سعر هالنموذج مش معروف عنا، شوف التكلفة بحساب Anthropic.", "We don't have this model's price; see the cost in your Anthropic account.")}</p>}
             </div>
           ))}
           {live && (live.text || live.thinking || live.tools.length ? <div className="space-y-3">{live.thinking && <Thinking text={live.thinking} live={!live.text && !live.tools.length} />}{live.text && <Md text={live.text} />}{live.tools.filter((x) => x.name !== "update_plan").map((x) => <p key={x.id} className="flex items-center gap-2 text-[13.5px] text-muted"><Spin size={15} />{x.name === "run_command" ? t("بيجهّز أمر", "Preparing a command") : x.name.includes("file") ? t("بيكتب على ملف", "Working on a file") : t("بيشتغل", "Working")}</p>)}</div> : <p className="caret text-[14px] text-muted">{t("لحظة", "One moment")}</p>)}
           {note && <p className="text-[13.5px] leading-6 text-muted">{note}</p>}
           {err && <div className="card flex items-start gap-3 border-glow/40 p-4"><AlertTriangle size={19} className="mt-1 shrink-0 text-glow" /><div className="min-w-0 flex-1"><p className="break-words text-[14.5px] leading-7">{errText(err.code, err.detail, ar)}</p>{!err.code.startsWith("no_") && <button className="mt-1 min-h-[40px] text-[14px] font-bold text-[#ff8096]" onClick={() => { const l = all[all.length - 1]; void go({ action: !l ? "send" : l.role === "user" || l.meta.stop === "tool_use" ? "resume" : "regenerate", text }); }}>{t("جرّب مرة تانية", "Try again")}</button>}</div></div>}
-          {(stalled || (!live && !err && last?.role === "user" && last.meta.results)) && <button className="btn-soft" onClick={() => void go({ action: "resume" })}><Play size={16} />{t("كمّل", "Continue")}</button>}
+          {held && !live && <div className="card space-y-3 border-warn/50 p-4"><div><p className="font-bold">{t("وصل الطلب للسقف", "This request reached its limit")}</p><p className="mt-1 text-[14px] leading-7 text-[#c4c8d1]">{held.spent > 0 ? <>{t("صرف لحد هلأ تقريباً", "Spent so far, about")} <span dir="ltr" className="num">{money(held.spent, ar)}</span>. </> : null}{t("السقف", "Limit")} <span dir="ltr" className="num">${held.limit.toFixed(2)}</span>. {t("الخطوة الجاي بتكلف على الأقل تقريباً", "The next step costs at least about")} <span dir="ltr" className="num">{money(held.next, ar)}</span>. {t("إذا كمّلت بيشتغل لحد السقف الجاي وبيرجع يسألك.", "If you continue, it works up to the next limit and asks again.")}</p></div><div className="grid grid-cols-2 gap-2.5"><button className="btn-soft" onClick={() => setHeld(null)}>{t("وقّف هون", "Stop here")}</button><button className="btn-red" onClick={() => void go({ action: "resume", more: true })}>{t("كمّل", "Continue")}</button></div></div>}
+          {!held && (stalled || (!live && !err && last?.role === "user" && !!msgs)) && <button className="btn-soft" onClick={() => void go({ action: "resume" })}><Play size={16} />{t("كمّل", "Continue")}</button>}
           <div ref={end} />
         </div>
       </div>

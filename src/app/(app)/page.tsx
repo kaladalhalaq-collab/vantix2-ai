@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, CodeXml, FileText, FolderClosed, Gi
 import { api, useApi } from "@/components/api";
 import { ago, compact, useT } from "@/components/i18n";
 import { buzz, Mark, Rows, Spin, useUi, Word } from "@/components/ui";
+import { InstallCard } from "@/components/Install";
 import { Glyph, ModelSheet, useModels } from "@/components/Models";
 import type { Conversation } from "@/lib/engine";
 type Prj = { id: string; name: string; repo: string | null; branch: string; changes: number; updated_at: string };
@@ -29,6 +30,7 @@ export default function Home() {
         <button className="card mt-3 flex min-h-[54px] w-full items-center gap-3 px-4" onClick={() => setPick(true)}><Glyph line={m?.line} size={24} /><span dir="ltr" className="flex-1 truncate text-start font-semibold">{m?.name ?? (models.error ? t("اختار نموذج", "Choose a model") : "…")}</span><ChevronDown size={19} className="text-muted" /></button>
         <div className="mt-3 grid grid-cols-4 gap-2.5">{([[t("محادثة", "New chat"), SquarePen, () => void start()], [t("ملفات", "Files"), FileText, () => void start()], [t("برمجة", "Code"), CodeXml, () => nav.push("/studio")], [t("مشاريع", "Projects"), FolderClosed, () => nav.push("/projects")]] as const).map(([l, I, f]) => <button key={l} className="card flex min-h-[80px] flex-col items-center justify-center gap-2 text-[13px] font-semibold active:scale-[.96]" onClick={f}><I size={22} className="text-glow" />{l}</button>)}</div>
 
+        <InstallCard />
         <H href="/connect">{t("الخدمات", "Services")}</H>
         <div className="card divide-y divide-white/[.07]">{([["Claude API", con.data?.ai.ok, con.data?.ai.ok ? t(`${con.data.ai.models} نموذج`, `${con.data.ai.models} models`) : "", <Glyph key="g" line="opus" size={20} />], ["GitHub", !!linked("github"), linked("github")?.meta.login, <GitFork key="h" size={20} />], ["Vercel", !!linked("vercel"), linked("vercel")?.meta.login, <Triangle key="v" size={18} fill="currentColor" />]] as const).map(([n, on, d, i]) => <Link key={n} href="/connect" className="row"><span className="grid w-6 place-items-center">{i}</span><span dir="ltr" className="font-semibold">{n}</span><span dir="ltr" className="flex-1 truncate text-end text-[13px] text-muted">{d}</span>{con.data && <span className={`chip ${on ? "bg-good/15 text-good" : "bg-white/[.08] text-muted"}`}>{on ? t("متصل", "Connected") : t("مش مربوط", "Not connected")}</span>}</Link>)}</div>
 
