@@ -1,19 +1,35 @@
-# VANTIΧ AI (core build)
-Next.js 15 + TypeScript + Tailwind + Framer Motion + React Three Fiber + Supabase.
+# NEXUS AI
 
-## Run
-1. `npm install` then `cp .env.example .env.local` and fill it in.
-2. Supabase: create a project, run `supabase/migrations/001_init.sql` in the SQL editor, copy URL, anon key and service-role key. Grant points manually: `update profiles set points=500, daily_limit=10 where id='<uuid>'`.
-3. AI: set `GEMINI_API_KEY`+`GEMINI_MODEL` and/or `ANTHROPIC_API_KEY`+`CLAUDE_MODEL` (use vision-capable model ids from each provider's docs).
-4. Market data: `TWELVEDATA_API_KEY`. n8n: `N8N_ANALYSIS_LOG_WEBHOOK`.
-5. `npm run dev`; verify with `npm run build`.
+Chat with Claude models and build real software from one place: a coding agent that works on real repositories, a file editor, a terminal in isolated machines, Git with approval, and Vercel deployments.
 
-## Deploy
-Push to GitHub, import the repo in Vercel, add the same environment variables, deploy.
+## Set up (about 10 minutes)
 
-## 3D background
-`components/3d`: tiers off/low/high chosen from reduced-motion, WebGL support, pointer type, CPU/memory. Canvas loads lazily after idle, pauses when the tab is hidden, and a CSS gradient is always painted underneath, so nothing shifts and the site works without WebGL.
+1. **Database.** In Supabase (a new project, or an existing one: every table starts with `nx_`), open the SQL editor and run `supabase/001_nexus.sql`.
+2. **Sign-in links.** Supabase → Authentication → URL Configuration: add `https://YOUR-DOMAIN/auth/callback` to Redirect URLs.
+3. **Vercel.** Import this repository and add the variables below, then deploy.
+4. Open the site and create an account with the `OWNER_EMAIL` address. It becomes the owner. Everyone else waits for approval in Admin.
+5. In Integrations, connect GitHub and Vercel.
 
-## Status
-Done: layout, RTL/EN toggle, mobile nav, 3D background, analysis studio, secure analyze API (auth, validation, magic-byte check, atomic points, refund), markets API, SQL schema.
-Not yet built: login pages, dashboard/ticker UI, news, academy, signals, history, profile, subscriptions/redeem codes, admin, Telegram, n8n workflow JSON, Vercel-ready auth callback.
+| Variable | Needed | What it is |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Supabase → Project Settings → API |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | Same page. Server only |
+| `ANTHROPIC_API_KEY` | yes | console.anthropic.com. API credit is separate from a Claude subscription |
+| `NEXUS_SECRET` | yes | 32+ random characters; encrypts saved tokens |
+| `OWNER_EMAIL` | yes | Your email |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | no | "Connect with GitHub" button; callback `https://YOUR-DOMAIN/api/github/callback` |
+| `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID` | off Vercel only | Vercel Sandbox sign-in |
+
+## How it works
+
+- **Models**: `src/lib/ai`. The list, limits and abilities come from Anthropic's Models API. Nothing is hardcoded, and the chosen id is the one called. A new provider implements `Provider` in `types.ts` and joins `registry.ts`.
+- **Workspace**: `src/lib/workspace.ts`. A project is its repository at one commit plus uncommitted edits in `nx_changes`. GitHub changes only through a commit the user confirms.
+- **Agent**: `src/lib/engine.ts` and `agent.ts`. Reads and ordinary edits run by themselves. Deleting files, sensitive files (`.env*`, CI, deploy config, migrations) and any command outside a short safe list wait for approval (`policy.ts`).
+- **Commands and live preview**: `src/lib/sandbox.ts`, one Vercel Sandbox microVM per project, with time limits and a network allow-list. No app secret or GitHub token enters it.
+- **Security**: Row Level Security on every table; tokens sealed with AES-256-GCM and readable only by the server; same-origin checks, rate limits, daily allowances, audit log.
+
+## Work on it
+
+`cp .env.example .env.local`, `npm install`, `npm run dev`. Checks: `npm run typecheck`, `npm test`, `npm run build`.
+
+`legacy/` keeps the 16 files that were here before (an unfinished trading app). Nothing uses them.

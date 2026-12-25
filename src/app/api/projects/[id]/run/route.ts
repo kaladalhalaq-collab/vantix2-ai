@@ -1,0 +1,20 @@
+import { requireMe, userDb } from "@/lib/db";
+import { ndjson } from "@/lib/engine";
+import { HttpError, json, route, str } from "@/lib/http";
+import { userCommand } from "@/lib/policy";
+import { canRun, run, startPreview, stopSandbox, syncPreview, type RunResult } from "@/lib/sandbox";
+import { getProject, openWorkspace } from "@/lib/workspace";
+type P = { id: string };
+type Ev = { t: "out"; v: string } | { t: "end"; run: Omit<RunResult, "output"> } | { t: "preview"; url: string } | { t: "error"; code: string; detail?: string };
+export const maxDuration = 300;
+export const GET = route<P>(async (_r, { id }) => { await requireMe(); const p = await getProject(id), { data } = await (await userDb()).from("nx_runs").select("id,cmd,by,status,exit_code,output,ms,created_at").eq("project_id", p.id).order("created_at", { ascending: false }).limit(15); return { runs: (data ?? []).reverse(), preview: p.sandbox }; });
+export const POST = route<P>(async (req, { id }) => {
+  const me = await requireMe(["run", 20, 60]), b = await json(req); canRun(me);
+  const w = await openWorkspace(me, id), err = (code: string, detail?: string): Ev => ({ t: "error", code, detail });
+  if (b.action === "sync") return void (await syncPreview(w));
+  if (b.action === "stop") return void (await stopSandbox(me, w.project));
+  if (b.action === "preview") return ndjson<Ev>(req, async (emit) => { const s = await startPreview(w, (v) => emit({ t: "out", v })); emit({ t: "preview", url: s.url }); }, err);
+  const cmd = str(b.cmd, 2000).trim(); if (!cmd) throw new HttpError(400, "empty");
+  if (userCommand(cmd) === "ask" && b.confirm !== true) throw new HttpError(428, "confirm");
+  return ndjson<Ev>(req, async (emit, signal) => { const { output: _o, ...r } = await run(w, cmd, "user", { signal, onOut: (v) => emit({ t: "out", v }) }); emit({ t: "end", run: r }); }, err);
+});

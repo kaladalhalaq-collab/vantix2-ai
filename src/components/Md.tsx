@@ -1,0 +1,18 @@
+"use client";
+import { memo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeHighlight from "rehype-highlight";
+import { Check, Copy } from "lucide-react";
+import { useT } from "./i18n";
+import { buzz } from "./ui";
+export async function copy(s: string) { try { await navigator.clipboard.writeText(s); buzz(); return true; } catch { return false; } }
+function Code({ children }: { children?: React.ReactNode }) {
+  const { t } = useT(), ref = useRef<HTMLPreElement>(null), [ok, setOk] = useState(false);
+  const cls = ((children as { props?: { className?: string } })?.props?.className ?? "").match(/language-([\w+-]+)/)?.[1];
+  return <div dir="ltr" className="overflow-hidden rounded-2xl border border-white/[.09] bg-[#0a0b0f]"><div className="flex h-10 items-center justify-between border-b border-white/[.07] ps-3.5 text-[12px] text-muted"><span className="font-mono">{cls ?? "text"}</span><button className="flex h-10 items-center gap-1.5 px-3.5 font-semibold active:opacity-60" onClick={async () => { if (await copy(ref.current?.innerText ?? "")) { setOk(true); setTimeout(() => setOk(false), 1500); } }}>{ok ? <Check size={14} className="text-good" /> : <Copy size={14} />}{ok ? t("انتسخ", "Copied") : t("نسخ", "Copy")}</button></div><pre ref={ref} className="scrolly overflow-x-auto p-3.5 text-left font-mono text-[13px] leading-[1.65]">{children}</pre></div>;
+}
+const Md = memo(function Md({ text }: { text: string }) {
+  return <div className="md min-w-0 break-words text-[15.5px] leading-[1.8]"><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeHighlight, { detect: false, ignoreMissing: true }]]} components={{ pre: Code, a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer nofollow">{children}</a>, img: ({ alt }) => <span>[{alt}]</span>, p: (p) => <p dir="auto">{p.children}</p>, li: (p) => <li dir="auto">{p.children}</li>, h1: (p) => <h1 dir="auto">{p.children}</h1>, h2: (p) => <h2 dir="auto">{p.children}</h2>, h3: (p) => <h3 dir="auto">{p.children}</h3> }}>{text}</ReactMarkdown></div>;
+});
+export default Md;
