@@ -14,12 +14,12 @@ const PORTS = [3000, 5173, 8000, 8080];
 const IDLE = 20 * 60_000, OUT_MAX = 100_000;
 const ALLOW = ["registry.npmjs.org", "*.npmjs.org", "registry.yarnpkg.com", "*.yarnpkg.com", "pypi.org", "files.pythonhosted.org", "github.com", "codeload.github.com", "*.githubusercontent.com", "fonts.googleapis.com", "fonts.gstatic.com", "binaries.prisma.sh", "nodejs.org", "*.vercel-storage.com"];
 const SKIP = ["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo", ".cache", "__pycache__", ".venv", "venv", ".svelte-kit", ".nuxt", ".pytest_cache"];
-const creds = () => env.sandbox ?? {};
+export const creds = () => env.sandbox ?? {};
 const nameOf = (p: Project) => `nx-${p.id}`;
 const policy = (w: Workspace): NetworkPolicy => (w.project.settings.openNetwork || isFree(w.me) ? "allow-all" : { allow: ALLOW });
 type Mark = { sha: string | null; at: string; written: string[] };
 
-function fail(e: unknown): never {
+export function fail(e: unknown): never {
   if (e instanceof HttpError) throw e;
   const m = e instanceof Error ? e.message : String(e), s = (e as { response?: { status?: number } })?.response?.status;
   console.error("[app] sandbox", s ?? "", m.slice(0, 300));

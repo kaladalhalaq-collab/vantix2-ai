@@ -179,7 +179,7 @@ grant execute on function public.nx_search(text) to authenticated;
 
 -- attachments: private bucket, each member in their own folder
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('nx-files', 'nx-files', false, 20971520, array['image/png','image/jpeg','image/webp','image/gif','application/pdf','text/plain'])
+values ('nx-files', 'nx-files', false, 52428800, null)
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 drop policy if exists "nx own files" on storage.objects;
 create policy "nx own files" on storage.objects for all to authenticated

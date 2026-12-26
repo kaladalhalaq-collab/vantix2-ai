@@ -1,7 +1,9 @@
 import { requireMe, userDb, adminDb } from "@/lib/db";
 import { HttpError, json, route, str, uuid } from "@/lib/http";
 import { resolveModel } from "@/lib/ai/registry";
-import type { Effort } from "@/lib/ai/types";
+import type { Block, Effort } from "@/lib/ai/types";
+import type { Message } from "@/lib/engine";
+import { pathsOf } from "@/lib/files";
 type P = { id: string };
 export const GET = route<P>(async (_r, { id }) => {
   await requireMe(); const db = await userDb();
@@ -22,8 +24,8 @@ export const PATCH = route<P>(async (req, { id }) => {
 });
 export const DELETE = route<P>(async (_r, { id }) => {
   await requireMe(); const db = await userDb();
-  const { data: m } = await db.from("nx_messages").select("content").eq("conversation_id", uuid(id));
-  const files = (m ?? []).flatMap((x) => (x.content as { type: string; path?: string }[]).filter((b) => b.type === "nx_file" && b.path).map((b) => b.path!));
-  if (files.length) await db.storage.from("nx-files").remove(files);
+  const { data: m } = await db.from("nx_messages").select("content,meta").eq("conversation_id", uuid(id));
+  const files = (m ?? []).flatMap((x) => [...(x.content as Block[]).flatMap(pathsOf), ...Object.values((x.meta as Message["meta"]).tools ?? {}).flatMap((t) => [...(t.files ?? []).map((f) => f.path), ...(t.shown ?? []).flatMap(pathsOf)])]);
+  for (let i = 0; i < files.length; i += 100) await db.storage.from("nx-files").remove(files.slice(i, i + 100));
   await db.from("nx_conversations").delete().eq("id", id);
 });

@@ -22,3 +22,5 @@ export const nextCost = (model: string, before: number, fresh: number) => costOf
 /** A service the member pays for directly: its published price, or no number at all when it doesn't publish one. */
 export const ownCost = (p: { in: number; out: number } | null | undefined, u: Tokens): { usd: number; known: boolean } => (p ? { usd: sum({ in: p.in, write: p.in, read: p.in, out: p.out }, u), known: true } : { usd: 0, known: false });
 export const DEFAULT_CAP = 0.25;
+/** Web search: $10 per 1,000 (platform.claude.com, read 26 Dec 2026). Reading a page costs only its tokens. */
+export const SEARCH_USD = 0.01;

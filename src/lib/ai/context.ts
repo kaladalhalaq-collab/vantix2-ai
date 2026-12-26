@@ -1,6 +1,6 @@
 import type { Block, Turn } from "./types";
 /** Rough size: about 3 characters per token on mixed Arabic, English and code (errs on the high side); media counted flat. */
-export const estimate = (b: Block[]): number => b.reduce((t, x) => t + (x.type === "image" ? 1600 : x.type === "document" ? 20000 : Math.ceil(JSON.stringify(x).length / 3)), 0);
+export const estimate = (b: Block[]): number => b.reduce((t, x) => t + (x.type === "image" ? 1600 : x.type === "document" ? 20000 : x.type === "tool_result" && Array.isArray(x.content) ? estimate(x.content as Block[]) : x.type === "web_fetch_tool_result" ? Math.min(25_000, Math.ceil(JSON.stringify(x).length / 3)) : Math.ceil(JSON.stringify(x).length / 3)), 0);
 
 const isResult = (t: Turn) => t.content.some((b) => b.type === "tool_result");
 /**

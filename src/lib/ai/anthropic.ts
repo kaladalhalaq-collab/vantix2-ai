@@ -8,6 +8,8 @@ import type { Block, Effort, ModelInfo, Provider, Result, Usage } from "./types"
 
 let client: Anthropic | null = null;
 const api = () => { if (!env.anthropicKey) throw new HttpError(503, "nokey"); return (client ??= new Anthropic({ apiKey: env.anthropicKey, maxRetries: 2 })); };
+/** Run by Anthropic, inside the same request. */
+const WEB = [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }, { type: "web_fetch_20250910", name: "web_fetch", max_uses: 5, max_content_tokens: 25_000 }] as unknown as Tool[];
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
 /** The API's own message, in our error codes. Never includes the key or the request. */
@@ -40,33 +42,35 @@ export const anthropic: Provider = {
         const c = m.capabilities;
         const price = rateOf(m.id);
         list.push({ price: price && { in: price.in, out: price.out }, id: m.id, provider: "anthropic", name: m.display_name, line: m.line ?? null, createdAt: m.created_at, lifecycle: m.lifecycle ?? "active", retiresAt: m.retires_at ?? null, maxInput: m.max_input_tokens ?? null, maxOutput: m.max_tokens ?? null,
-          images: c?.image_input?.supported ?? false, pdf: c?.pdf_input?.supported ?? false, thinking: c?.thinking?.types?.adaptive?.supported ?? false,
+          images: c?.image_input?.supported ?? false, pdf: c?.pdf_input?.supported ?? false, web: c?.server_tools?.web_search?.supported ?? false, thinking: c?.thinking?.types?.adaptive?.supported ?? false,
           efforts: c?.effort?.supported ? EFFORTS.filter((x) => (c.effort as unknown as Record<string, { supported?: boolean } | undefined>)[x]?.supported) : [] });
       }
       cached = { at: Date.now(), list };
       return list;
     } catch (e) { throw toHttp(e); }
   },
-  async stream({ model, system, turns, params, tools, signal, onEvent }): Promise<Result> {
+  async stream({ model, system, turns, params, tools, web, signal, onEvent }): Promise<Result> {
     const cap = model.maxOutput ?? 8192, effort = params.effort ?? "medium"; // left on automatic, the API would use high
     // The API ties a reasoning block to everything sent before it. Our instructions, file list and tools change between requests, so it is told to leave out the blocks that no longer match.
     const binding = { type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } } as unknown as MessageCreateParamsStreaming["thinking"];
     const body: MessageCreateParamsStreaming = {
       model: model.id, stream: true, max_tokens: Math.max(256, Math.min(params.maxTokens ?? 16000, cap)), system, messages: turns as unknown as MessageParam[], cache_control: { type: "ephemeral" },
-      ...(tools?.length ? { tools: tools as unknown as Tool[] } : {}),
+      ...(tools?.length || web ? { tools: [...((tools ?? []) as unknown as Tool[]), ...(web ? WEB : [])] } : {}),
       ...(model.thinking ? { thinking: binding } : {}),
       ...(model.efforts.includes(effort) ? { output_config: { effort } } : {}),
     };
-    const usage = (u?: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): Usage => ({ input: u?.input_tokens ?? 0, output: u?.output_tokens ?? 0, cacheRead: u?.cache_read_input_tokens ?? 0, cacheWrite: u?.cache_creation_input_tokens ?? 0 });
+    const usage = (u?: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null; server_tool_use?: { web_search_requests?: number | null } | null }): Usage => ({ input: u?.input_tokens ?? 0, output: u?.output_tokens ?? 0, cacheRead: u?.cache_read_input_tokens ?? 0, cacheWrite: u?.cache_creation_input_tokens ?? 0, searches: u?.server_tool_use?.web_search_requests ?? 0 });
     let partial = "", seen: Parameters<typeof usage>[0];
     const run = (b: MessageCreateParamsStreaming, bound: boolean) => {
     const s = api().messages.stream(b, { signal, ...(bound ? { headers: { "anthropic-beta": "thinking-binding-controls-2026-08-01" } } : {}) });
     s.on("text", (text) => { partial += text; onEvent({ type: "text", text }); });
     s.on("thinking", (text) => onEvent({ type: "thinking", text }));
-    s.on("streamEvent", (ev) => { if (ev.type === "message_start") seen = ev.message.usage; if (ev.type === "content_block_start" && ev.content_block.type === "tool_use") onEvent({ type: "tool_start", id: ev.content_block.id, name: ev.content_block.name }); });
+    s.on("streamEvent", (ev) => { if (ev.type === "message_start") seen = ev.message.usage; if (ev.type === "content_block_start" && (ev.content_block.type === "tool_use" || ev.content_block.type === "server_tool_use")) onEvent({ type: "tool_start", id: ev.content_block.id, name: ev.content_block.name }); });
     return s.finalMessage(); };
     try {
       const m = await run(body, model.thinking).catch((e) => {
+        // web search is switched off for this API key: answer without it
+        if (web && !signal.aborted && !partial && e instanceof Anthropic.APIError && e.status === 400 && /web[_ ](search|fetch)/i.test(e.message)) return run({ ...body, tools: tools?.length ? tools as unknown as Tool[] : undefined }, model.thinking);
         // still refused over old reasoning: send the conversation without any of it, once
         if (signal.aborted || partial || !(e instanceof Anthropic.APIError) || e.status !== 400 || !/thinking|signature|block_binding/i.test(e.message)) throw e;
         const clean = turns.map((t) => ({ ...t, content: t.content.filter((x) => x.type !== "thinking" && x.type !== "redacted_thinking") })).filter((t) => t.content.length);
