@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BellRing, ChevronLeft, ChevronRight, Globe, LogOut, MonitorSmartphone, Plug, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
+import { BellRing, Zap, ChevronLeft, ChevronRight, Globe, LogOut, MonitorSmartphone, Plug, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import { api, forget, useApi } from "@/components/api";
 import { compact, errText, setLang, useT } from "@/components/i18n";
 import { Field, Problem, Rows, Sheet, Spin, Switch, useUi } from "@/components/ui";
@@ -12,7 +12,7 @@ import { Page } from "@/components/Shell";
 import { browserDb } from "@/components/Thread";
 import Usage, { type Day } from "@/components/Usage";
 import type { Params } from "@/lib/ai/types";
-type Res = { me: { email: string; name: string; role: string; prefs: { params?: Params } }; today: { used: number; limit: number | null }; days: Day[] };
+type Res = { me: { email: string; name: string; role: string; prefs: { params?: Params; free?: boolean } }; today: { used: number; limit: number | null }; days: Day[] };
 export default function Settings() {
   const inst = useInstall(), bell = useNotify();
   const { t, ar } = useT(), { toast, ask } = useUi(), { data, error, reload } = useApi<Res>("/api/me"), models = useModels(), [sheet, setSheet] = useState<"name" | "ai" | null>(null), [name, setName] = useState(""), [p, setP] = useState<Params>({}), [busy, setBusy] = useState(false), Go = ar ? ChevronLeft : ChevronRight;
@@ -26,6 +26,7 @@ export default function Settings() {
       <button className="card flex w-full items-center gap-4 p-4 text-start" onClick={() => setSheet("name")}><span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-gradient-to-br from-glow to-[#5a0f1d] text-[26px] font-extrabold uppercase">{[...data.me.name][0]}</span><span className="min-w-0 flex-1"><b className="block truncate text-[19px]">{data.me.name}</b><span dir="ltr" className="block truncate text-start text-[13px] text-muted">{data.me.email}</span><span className="chip mt-1 bg-glow/15 text-[#ff8096]">{role}</span></span><Go size={20} className="text-muted" /></button>
       <div className="card mt-4 divide-y divide-white/[.07]"><R icon={SlidersHorizontal} onClick={() => setSheet("ai")}>{t("إعدادات الذكاء الاصطناعي", "AI defaults")}</R><R icon={Plug} href="/connect">{t("الربط مع الخدمات", "Integrations")}</R><R icon={Globe} onClick={() => setLang(ar ? "en" : "ar")} end={<span className="text-[14px] text-muted">{ar ? "العربية" : "English"}</span>}>{t("اللغة", "Language")}</R>{data.me.role !== "member" && <R icon={ShieldCheck} href="/admin">{t("لوحة الإدارة", "Admin panel")}</R>}</div>
       {bell.state !== "none" && <div className="card mt-4 flex items-center gap-3 px-4 py-1"><BellRing size={20} className="shrink-0 text-glow" /><div className="min-w-0 flex-1"><Switch on={bell.state === "on"} onChange={(v) => void bell.turn(v)} label={t("إشعار لما يخلص الشغل", "Notice when work is done")} sub={bell.state === "off" ? errText("push_off", undefined, ar) : t("على هالجهاز، حتى لو التطبيق مسكّر", "On this device, even when the app is closed")} /></div></div>}
+      {data.me.role === "owner" && <div className="card mt-4 flex items-center gap-3 px-4 py-1"><Zap size={20} className="shrink-0 text-glow" /><div className="min-w-0 flex-1"><Switch on={data.me.prefs.free !== false} onChange={(v) => void save({ free: v })} label={t("حرية كاملة للمساعد", "Full freedom for the agent")} sub={t("بالاستوديو: أوامر وتنزيل وحذف وإنترنت بدون ما يسألك. الرفع والنشر بيضلوا بزرّك.", "In Studio: commands, installs, deletions and internet without asking. Pushing and publishing stay on your button.")} /></div></div>}
       {inst.known && !inst.done && <InstallButton className="btn-soft mt-4 w-full" />}
       <h2 className="mb-3 mt-8 text-[17px] font-bold">{t("الاستهلاك", "Usage")}</h2><div className="card p-4"><p className="mb-4 text-[14.5px]">{t("اليوم", "Today")}: <b className="num">{compact(data.today.used)}{data.today.limit !== null && ` / ${compact(data.today.limit)}`}</b></p><Usage days={data.days} /></div>
       <h2 className="mb-3 mt-8 text-[17px] font-bold">{t("الأمان", "Security")}</h2><div className="card divide-y divide-white/[.07]"><R icon={UserRound} href="/login?reset=1">{t("تغيير كلمة السر", "Change password")}</R><R icon={MonitorSmartphone} onClick={() => out(true)}>{t("خروج من كل الأجهزة", "Sign out everywhere")}</R><R icon={LogOut} onClick={() => out(false)}>{t("تسجيل خروج", "Sign out")}</R></div>

@@ -3,6 +3,7 @@ import { Sandbox, type NetworkPolicy } from "@vercel/sandbox";
 import { adminDb, audit, type Me } from "./db";
 import { env, sandboxReady } from "./env";
 import { HttpError } from "./http";
+import { isFree } from "./policy";
 import { tokenOf } from "./connections";
 import { tarballUrl } from "./github";
 import { asText, touch, type Project, type Workspace } from "./workspace";
@@ -15,7 +16,7 @@ const ALLOW = ["registry.npmjs.org", "*.npmjs.org", "registry.yarnpkg.com", "*.y
 const SKIP = ["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo", ".cache", "__pycache__", ".venv", "venv", ".svelte-kit", ".nuxt", ".pytest_cache"];
 const creds = () => env.sandbox ?? {};
 const nameOf = (p: Project) => `nx-${p.id}`;
-const policy = (p: Project): NetworkPolicy => (p.settings.openNetwork ? "allow-all" : { allow: ALLOW });
+const policy = (w: Workspace): NetworkPolicy => (w.project.settings.openNetwork || isFree(w.me) ? "allow-all" : { allow: ALLOW });
 type Mark = { sha: string | null; at: string; written: string[] };
 
 function fail(e: unknown): never {
@@ -31,8 +32,8 @@ export function canRun(me: Me) { if (!sandboxReady()) throw new HttpError(503, "
 /** The project's machine, running, with exactly the workspace's files in it. */
 async function ready(w: Workspace) {
   const p = w.project;
-  const sb = await Sandbox.getOrCreate({ ...creds(), name: nameOf(p), ports: PORTS, timeout: IDLE, resources: { vcpus: 2 }, networkPolicy: policy(p), persistent: true, snapshotExpiration: 3 * 86_400_000, keepLastSnapshots: { count: 1, deleteEvicted: true }, tags: { app: "nexus" } });
-  await sb.updateNetworkPolicy(policy(p)).catch(() => {});
+  const sb = await Sandbox.getOrCreate({ ...creds(), name: nameOf(p), ports: PORTS, timeout: IDLE, resources: { vcpus: 2 }, networkPolicy: policy(w), persistent: true, snapshotExpiration: 3 * 86_400_000, keepLastSnapshots: { count: 1, deleteEvicted: true }, tags: { app: "nexus" } });
+  await sb.updateNetworkPolicy(policy(w)).catch(() => {});
   const home = sb.cwd, dir = `${home}/app`, markPath = `${home}/.nexus.json`;
   const sh = async (script: string, e: Record<string, string> = {}) => { const r = await sb.runCommand({ cmd: "bash", args: ["-c", script], env: { DIR: dir, ...e }, timeoutMs: 120_000 }); if (r.exitCode) throw new HttpError(502, "sb_down", (await r.stderr()).slice(0, 200)); };
   const raw = await sb.readFileToBuffer({ path: markPath }).catch(() => null);

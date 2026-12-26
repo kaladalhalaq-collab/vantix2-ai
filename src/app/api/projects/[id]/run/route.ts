@@ -1,7 +1,7 @@
 import { requireMe, userDb } from "@/lib/db";
 import { ndjson } from "@/lib/engine";
 import { HttpError, json, route, str } from "@/lib/http";
-import { userCommand } from "@/lib/policy";
+import { isFree, userCommand } from "@/lib/policy";
 import { canRun, run, startPreview, stopSandbox, syncPreview, type RunResult } from "@/lib/sandbox";
 import { getProject, openWorkspace } from "@/lib/workspace";
 type P = { id: string };
@@ -15,6 +15,6 @@ export const POST = route<P>(async (req, { id }) => {
   if (b.action === "stop") return void (await stopSandbox(me, w.project));
   if (b.action === "preview") return ndjson<Ev>(req, async (emit) => { const s = await startPreview(w, (v) => emit({ t: "out", v })); emit({ t: "preview", url: s.url }); }, err);
   const cmd = str(b.cmd, 2000).trim(); if (!cmd) throw new HttpError(400, "empty");
-  if (userCommand(cmd) === "ask" && b.confirm !== true) throw new HttpError(428, "confirm");
+  if (!isFree(me) && userCommand(cmd) === "ask" && b.confirm !== true) throw new HttpError(428, "confirm");
   return ndjson<Ev>(req, async (emit, signal) => { const { output: _o, ...r } = await run(w, cmd, "user", { signal, onOut: (v) => emit({ t: "out", v }) }); emit({ t: "end", run: r }); }, err);
 });

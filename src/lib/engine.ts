@@ -12,6 +12,7 @@ import { CONNECTOR_TOOLS, openConnectors } from "./mcp";
 import { canRun } from "./sandbox";
 import { sealTicket } from "./job";
 import { notify } from "./push";
+import { isFree } from "./policy";
 import { openWorkspace, touch, type Workspace } from "./workspace";
 
 export type Conversation = { id: string; user_id: string; project_id: string | null; kind: "chat" | "agent"; title: string; model: string; params: Params; pinned: boolean; archived: boolean; created_at: string; updated_at: string };
@@ -22,7 +23,7 @@ export type ClientEvent =
   | { t: "result"; id: string; state: ToolState } | { t: "approve"; ids: string[]; always?: string[] } | { t: "title"; v: string } | { t: "trim"; n: number } | { t: "cost"; spent: number; limit: number; next: number } | { t: "error"; code: string; detail?: string } | { t: "done"; why: "end" | "approve" | "continue" | "background" | "stopped" | "limit" | "refusal" | "cost" };
 export type Ask = { conversationId: unknown; action: unknown; text?: unknown; files?: unknown; messageId?: unknown; decisions?: unknown; more?: unknown; go?: unknown };
 
-const COLS = "id,seq,role,content,meta,created_at", STEP_MAX = 60;
+const COLS = "id,seq,role,content,meta,created_at", STEP_MAX = 60, STEP_FREE = 250;
 /** One invocation lives 300 s. A new step starts only while there is time left to finish it; otherwise a fresh invocation takes over. */
 const TIME = { step: Number(process.env.NX_STEP_MS) || 130_000, hard: 285_000 };
 export type Outcome = { why: Extract<ClientEvent, { t: "done" }>["why"]; steps: number; conv: Conversation; said: string };
@@ -48,7 +49,7 @@ export async function converse(me: Me, ask: Ask, emit: (e: ClientEvent) => void,
   const db = await userDb(), id = uuid(ask.conversationId), t0 = Date.now();
   const { data: conv } = await db.from("nx_conversations").select("*").eq("id", id).maybeSingle() as { data: Conversation | null };
   if (!conv || conv.user_id !== me.id) throw new HttpError(404, "conversation");
-  const model = await resolveModel(me.id, conv.model), own = isOwn(model.id), provider = await providerOf(me.id, model);
+  const model = await resolveModel(me.id, conv.model), own = isOwn(model.id), free = isFree(me), provider = await providerOf(me.id, model);
   if (!own) await checkAllowance(me);
   const row = () => adminDb().from("nx_conversations"), busy = async () => (await row().select("busy_until").eq("id", id).maybeSingle()).data?.busy_until as string | null | undefined;
   if (chain) {
@@ -93,9 +94,9 @@ export async function converse(me: Me, ask: Ask, emit: (e: ClientEvent) => void,
     if (conv.kind === "agent") { if (!conv.project_id) throw new HttpError(404, "project"); w = await openWorkspace(me, conv.project_id); await touch(conv.project_id); try { canRun(me); runs = true; } catch { /* the agent is told */ } }
     const mineTools = w ? (runs ? TOOLS : TOOLS.filter((t) => t.name !== "run_command")) : [], used = rows.some((r) => r.content.some((b) => b.type === "tool_use" && isLink(String(b.name))));
     const all = [...mineTools, ...(links.any || used ? CONNECTOR_TOOLS : [])], tools = all.length ? all : undefined;
-    const judge = (n: string, i: Record<string, unknown>) => (n === "use_connector" ? links.verdict(i) : verdict(n, i));
+    const judge = (n: string, i: Record<string, unknown>) => (n === "use_connector" ? links.verdict(i) : free ? "auto" : verdict(n, i));
     const custom = typeof conv.params.system === "string" ? conv.params.system.slice(0, 4000) : "";
-    const system = `${w ? systemPrompt(w, runs) : CHAT_SYSTEM}${links.prompt()}${custom ? `\n\nThe user's own instructions for this conversation:\n${custom}` : ""}`;
+    const system = `${w ? systemPrompt(w, runs, free) : CHAT_SYSTEM}${links.prompt()}${custom ? `\n\nThe user's own instructions for this conversation:\n${custom}` : ""}`;
     const decisions = (ask.decisions && typeof ask.decisions === "object" ? ask.decisions : {}) as Record<string, unknown>;
 
     // ── what this request has cost so far, and how far it may go without asking
@@ -130,7 +131,7 @@ export async function converse(me: Me, ask: Ask, emit: (e: ClientEvent) => void,
         if (last.meta.pending) { last.meta = { ...last.meta, pending: undefined }; await setMeta(last); }
         rows.push(await add("user", calls.map((c): Block => ({ type: "tool_result", tool_use_id: c.id, content: states[c.id]?.text || "(no output)", ...(states[c.id]?.ok === false ? { is_error: true } : {}) })), { results: true }));
       } else if (last?.role === "assistant" && step === 0 && last.meta.stop !== "pause_turn") return finish("end");
-      if (steps >= STEP_MAX) return finish("limit");
+      if (steps >= (free ? STEP_FREE : STEP_MAX)) return finish("limit");
       if (step && Date.now() - t0 > TIME.step) return over();
       if (step && !own) await checkAllowance(me);
       steps++;

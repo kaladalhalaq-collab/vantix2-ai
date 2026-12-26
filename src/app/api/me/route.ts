@@ -9,6 +9,7 @@ export const PATCH = route(async (req) => {
   const me = await requireMe(), b = await json(req), set: Record<string, unknown> = {};
   if (typeof b.name === "string" && b.name.trim()) set.name = str(b.name, 60).trim();
   if (b.params && typeof b.params === "object") { const p = b.params as Record<string, unknown>; set.prefs = { ...me.prefs, params: { ...(typeof p.effort === "string" && ["low", "medium", "high", "xhigh", "max"].includes(p.effort) ? { effort: p.effort } : {}), ...(Number(p.maxTokens) ? { maxTokens: Math.min(128_000, Math.max(256, Math.round(Number(p.maxTokens)))) } : {}), ...(typeof p.system === "string" && p.system.trim() ? { system: p.system.slice(0, 4000) } : {}) } }; }
+  if (typeof b.free === "boolean" && me.role === "owner") set.prefs = { ...(set.prefs as object ?? me.prefs), free: b.free };
   if (Object.keys(set).length) await adminDb().from("nx_profiles").update(set).eq("id", me.id);
 });
 /** Signs out every device, this one included. */

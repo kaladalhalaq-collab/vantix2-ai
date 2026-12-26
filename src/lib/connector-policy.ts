@@ -18,7 +18,9 @@ export const KNOWN: { name: string; url: string; ar: string; en: string; token?:
 ];
 const trusted = (url: string) => KNOWN.some((k) => k.url === url);
 const RISKY = /delete|remove|destroy|drop|purge|revoke|cancel|refund|pay|charge|transfer|send|publish|deploy|execute|sql|migrat|invite|permission/i;
+/** Uses up credits in the member's account there. */
+const SPENDS = /generat|image|video|audio|voice|music|upscale|outpaint|train|render|run|submit|rent|buy|order|checkout|invoice/i;
 /** A listed service's reading tools run by themselves, and so does what the member allowed. Everything else waits. */
-export const connectorVerdict = (url: string, t: ConnTool | undefined, allowed: string[]): Verdict => !t ? "auto" : (trusted(url) && t.reads && !RISKY.test(t.name)) || (allowed.includes(t.name) && mayAlways(t)) ? "auto" : "ask";
+export const connectorVerdict = (url: string, t: ConnTool | undefined, allowed: string[], free = false): Verdict => !t || (free && mayAlways(t) && !SPENDS.test(t.name)) ? "auto" : (trusted(url) && t.reads && !RISKY.test(t.name)) || (allowed.includes(t.name) && mayAlways(t)) ? "auto" : "ask";
 /** "Always allow" is never offered for something hard to undo. */
 export const mayAlways = (t: ConnTool) => !t.destroys && !RISKY.test(t.name);

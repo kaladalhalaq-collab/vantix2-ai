@@ -1,6 +1,9 @@
 /** What may run or change without asking. Pure functions, covered by tests. Everything runs inside an isolated microVM anyway. */
 export type Verdict = "auto" | "ask";
 
+/** The owner's agent works without stopping to ask, unless they switched that off. It still has no way to push, deploy or read a token. */
+export const isFree = (me: { role: string; prefs: Record<string, unknown> }) => me.role === "owner" && me.prefs.free !== false;
+
 const SAFE = [
   /^(npm|pnpm|yarn|bun) (install|i|ci)( --[a-z-]+)*$/, /^(npm|pnpm|yarn|bun) (run )?(build|lint|test|typecheck|type-check|check|format:check)( --[a-z-]+)*$/,
   /^npx (--yes |-y )?(tsc|eslint|vitest run|jest|prettier --check)( [\w@./*:=-]+)*$/, /^(node|npm|pnpm|yarn|bun|python3?|pip3?) (--version|-v)$/, /^python3? -m (pytest|unittest|compileall)( [\w./=-]+)*$/, /^pytest( [\w./=-]+)*$/,
