@@ -49,20 +49,29 @@ export const anthropic: Provider = {
   },
   async stream({ model, system, turns, params, tools, signal, onEvent }): Promise<Result> {
     const cap = model.maxOutput ?? 8192, effort = params.effort ?? "medium"; // left on automatic, the API would use high
+    // The API ties a reasoning block to everything sent before it. Our instructions, file list and tools change between requests, so it is told to leave out the blocks that no longer match.
+    const binding = { type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } } as unknown as MessageCreateParamsStreaming["thinking"];
     const body: MessageCreateParamsStreaming = {
       model: model.id, stream: true, max_tokens: Math.max(256, Math.min(params.maxTokens ?? 16000, cap)), system, messages: turns as unknown as MessageParam[], cache_control: { type: "ephemeral" },
       ...(tools?.length ? { tools: tools as unknown as Tool[] } : {}),
-      ...(model.thinking ? { thinking: { type: "adaptive" as const, display: "summarized" as const } } : {}),
+      ...(model.thinking ? { thinking: binding } : {}),
       ...(model.efforts.includes(effort) ? { output_config: { effort } } : {}),
     };
     const usage = (u?: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): Usage => ({ input: u?.input_tokens ?? 0, output: u?.output_tokens ?? 0, cacheRead: u?.cache_read_input_tokens ?? 0, cacheWrite: u?.cache_creation_input_tokens ?? 0 });
-    const s = api().messages.stream(body, { signal });
     let partial = "", seen: Parameters<typeof usage>[0];
+    const run = (b: MessageCreateParamsStreaming, bound: boolean) => {
+    const s = api().messages.stream(b, { signal, ...(bound ? { headers: { "anthropic-beta": "thinking-binding-controls-2026-08-01" } } : {}) });
     s.on("text", (text) => { partial += text; onEvent({ type: "text", text }); });
     s.on("thinking", (text) => onEvent({ type: "thinking", text }));
     s.on("streamEvent", (ev) => { if (ev.type === "message_start") seen = ev.message.usage; if (ev.type === "content_block_start" && ev.content_block.type === "tool_use") onEvent({ type: "tool_start", id: ev.content_block.id, name: ev.content_block.name }); });
+    return s.finalMessage(); };
     try {
-      const m = await s.finalMessage();
+      const m = await run(body, model.thinking).catch((e) => {
+        // still refused over old reasoning: send the conversation without any of it, once
+        if (signal.aborted || partial || !(e instanceof Anthropic.APIError) || e.status !== 400 || !/thinking|signature|block_binding/i.test(e.message)) throw e;
+        const clean = turns.map((t) => ({ ...t, content: t.content.filter((x) => x.type !== "thinking" && x.type !== "redacted_thinking") })).filter((t) => t.content.length);
+        return run({ ...body, messages: clean as unknown as MessageParam[], ...(model.thinking ? { thinking: { type: "adaptive", display: "summarized" } } : {}) }, false);
+      });
       return { content: m.content as unknown as Block[], stop: m.stop_reason ?? "end_turn", usage: usage(m.usage), model: m.model };
     } catch (e) {
       // stopped by the user: keep the text that already arrived
