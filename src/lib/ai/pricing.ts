@@ -19,4 +19,6 @@ const sum = (x: Rate, u: Tokens) => (u.input * x.in + u.cacheWrite * x.write + u
 export function costOf(model: string, u: Tokens): { usd: number; known: boolean } { const x = rateOf(model, u.input + u.cacheRead + u.cacheWrite); return { usd: sum(x ?? HIGHEST, u), known: !!x }; }
 /** The least the next call will cost: what was sent last time is read from the cache, the rest is new. */
 export const nextCost = (model: string, before: number, fresh: number) => costOf(model, { input: 0, output: 300, cacheRead: before, cacheWrite: fresh }).usd;
+/** A service the member pays for directly: its published price, or no number at all when it doesn't publish one. */
+export const ownCost = (p: { in: number; out: number } | null | undefined, u: Tokens): { usd: number; known: boolean } => (p ? { usd: sum({ in: p.in, write: p.in, read: p.in, out: p.out }, u), known: true } : { usd: 0, known: false });
 export const DEFAULT_CAP = 0.25;

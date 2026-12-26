@@ -13,7 +13,7 @@ export const GET = route<P>(async (req, { id }) => {
 /** Deploys what is on GitHub. Production needs its own confirmation. The state shown always comes from Vercel. */
 export const POST = route<P>(async (req, { id }) => {
   const me = await requireMe(["deploy", 10, 600]), b = await json(req);
-  if (b.action === "create") { const p = await getProject(id); if (!p.repo || b.confirm !== true) throw new HttpError(400, p.repo ? "confirm" : "repo"); const t = await tokenOf(me.id, "vercel"), v = await vercel.createProject(t, null, p.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || `nexus-${p.id.slice(0, 8)}`, p.repo); await touch(p.id, { vercel: { projectId: v.id, teamId: null, name: v.name } }); await audit(me.id, "vercel.create", { name: v.name }, p.id); return { name: v.name }; }
+  if (b.action === "create") { const p = await getProject(id); if (!p.repo || b.confirm !== true) throw new HttpError(400, p.repo ? "confirm" : "repo"); const t = await tokenOf(me.id, "vercel"), v = await vercel.createProject(t, null, p.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || `vantix-${p.id.slice(0, 8)}`, p.repo); await touch(p.id, { vercel: { projectId: v.id, teamId: null, name: v.name } }); await audit(me.id, "vercel.create", { name: v.name }, p.id); return { name: v.name }; }
   const { p, v } = await linked(id), production = b.production === true;
   if (b.confirm !== true) throw new HttpError(400, "confirm"); if (!p.repo_id) throw new HttpError(400, "repo");
   const d = await vercel.deploy(await tokenOf(me.id, "vercel"), v.teamId, { name: v.name, project: v.projectId, repoId: p.repo_id, ref: production ? p.default_branch : p.branch, production });

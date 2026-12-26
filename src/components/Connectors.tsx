@@ -8,7 +8,7 @@ import { buzz, Field, Problem, Rows, Sheet, Spin, Switch, useUi } from "./ui";
 import { KNOWN } from "@/lib/connector-policy";
 type Conn = { id: string; name: string; url: string; state: "auth" | "ready"; enabled: boolean; allowed: string[]; tools: { name: string; about: string; reads: boolean; always: boolean }[] };
 /** A lettered tile of our own; services' logos are not ours to use. */
-const Tile = ({ name, on }: { name: string; on?: boolean }) => <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border text-[17px] font-extrabold ${on ? "border-glow/50 bg-glow/15 text-[#ff8096]" : "border-white/10 bg-black/40 text-[#c4c8d1]"}`} aria-hidden>{[...name][0]?.toUpperCase()}</span>;
+export const Tile = ({ name, on }: { name: string; on?: boolean }) => <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border text-[17px] font-extrabold ${on ? "border-glow/50 bg-glow/15 text-[#ff8096]" : "border-white/10 bg-black/40 text-[#c4c8d1]"}`} aria-hidden>{[...name][0]?.toUpperCase()}</span>;
 export default function Connectors() {
   const { t, ar } = useT(), { toast, ask } = useUi(), sp = useSearchParams(), told = useRef(false), { data, error, reload } = useApi<{ connectors: Conn[] }>("/api/connectors");
   const [add, setAdd] = useState<{ name: string; url: string; token: string; known: boolean } | null>(null), [busy, setBusy] = useState(""), [open, setOpen] = useState<string | null>(null), [list, setList] = useState(false), cur = data?.connectors.find((c) => c.id === open);
@@ -20,7 +20,7 @@ export default function Connectors() {
   return (
     <section className="mt-9">
       <h2 className="text-[19px] font-bold">{t("خدمات ثانية", "More services")}</h2>
-      <p className="mb-4 mt-1 text-[14px] leading-7 text-muted">{t("اربط أي خدمة بتدعم MCP، وClaude بيستعملها بالمحادثة وبالاستوديو. أي تغيير بيستنى موافقتك.", "Connect any service that supports MCP and Claude can use it in chat and Studio. Anything that makes a change waits for your approval.")}</p>
+      <p className="mb-4 mt-1 text-[14px] leading-7 text-muted">{t("اربط أي خدمة بتدعم MCP، والمساعد بيستعملها بالمحادثة وبالاستوديو. أي تغيير بيستنى موافقتك.", "Connect any service that supports MCP and the assistant can use it in chat and Studio. Anything that makes a change waits for your approval.")}</p>
       {error && !data ? <Problem error={error} retry={reload} /> : !data ? <Rows n={3} h={68} /> : <div className="space-y-3">
         {data.connectors.length > 0 && <div className="card divide-y divide-white/[.07] overflow-hidden">{data.connectors.map((c) => <button key={c.id} className="row py-3" onClick={() => setOpen(c.id)}><Tile name={c.name} on={c.state === "ready" && c.enabled} /><span className="min-w-0 flex-1"><b className="block truncate text-[15.5px]">{c.name}</b><span className="block truncate text-[13px] text-muted">{c.state === "auth" ? t("بدها تسجيل دخول", "Needs sign-in") : !c.enabled ? t("موقوفة", "Off") : t(`الأدوات: ${c.tools.length}`, `${c.tools.length} tools`)}</span></span><span className={`h-2.5 w-2.5 rounded-full ${c.state === "auth" ? "bg-warn" : c.enabled ? "bg-good" : "bg-white/25"}`} aria-hidden /></button>)}</div>}
         <div className="card divide-y divide-white/[.07] overflow-hidden">

@@ -12,7 +12,7 @@ export const GET = route(async (req) => {
 });
 export const POST = route(async (req) => {
   const me = await requireMe(["new", 60, 60]), b = await json(req), agent = b.kind === "agent";
-  const model = typeof b.model === "string" && b.model ? (await resolveModel(b.model)).id : await defaultModel(me.prefs.model);
+  const model = typeof b.model === "string" && b.model ? (await resolveModel(me.id, b.model)).id : await defaultModel(me.id, me.prefs.model);
   const { data, error } = await (await userDb()).from("nx_conversations").insert({ user_id: me.id, kind: agent ? "agent" : "chat", project_id: agent ? uuid(b.projectId) : null, model, params: me.prefs.params ?? {} }).select(COLS).single();
   if (error) throw new HttpError(400, "save", error.message);
   return { conversation: data };

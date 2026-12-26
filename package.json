@@ -1,5 +1,5 @@
 {
-  "name": "nexus-ai",
+  "name": "vantix-ai-studio",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -27,6 +27,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
+    "@types/web-push": "^3.6.4",
     "@uiw/react-codemirror": "^4.25.15",
     "@vercel/sandbox": "^5.4.1",
     "diff": "^10.0.1",
@@ -41,6 +42,7 @@
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "undici": "^8.14.1",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

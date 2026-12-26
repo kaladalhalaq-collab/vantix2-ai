@@ -10,7 +10,7 @@ import { I18n, type Lang } from "@/components/i18n";
 import { CAPTURE } from "@/lib/install-script";
 import { UiProvider } from "@/components/ui";
 import "./globals.css";
-export const metadata: Metadata = { title: { default: "NEXUS AI", template: "%s | NEXUS AI" }, description: "Chat with Claude models and build real software from one place.", applicationName: "NEXUS AI", appleWebApp: { capable: true, title: "NEXUS AI", statusBarStyle: "black-translucent" }, robots: { index: false } };
+export const metadata: Metadata = { title: { default: "VANTIX AI", template: "%s | VANTIX AI" }, description: "Chat with AI models and build real software from one place.", applicationName: "VANTIX AI", appleWebApp: { capable: true, title: "VANTIX AI", statusBarStyle: "black-translucent" }, robots: { index: false } };
 export const viewport: Viewport = { themeColor: "#040507", colorScheme: "dark", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
 export default async function Root({ children }: { children: React.ReactNode }) {
   const lang: Lang = (await cookies()).get("nx_lang")?.value === "en" ? "en" : "ar";

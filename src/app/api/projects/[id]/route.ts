@@ -31,5 +31,5 @@ export const PATCH = route<P>(async (req, { id }) => {
   if (Object.keys(set).length) await touch(p.id, set);
   return { project: await getProject(id) };
 });
-/** Removes the project from NEXUS only. The GitHub repository and the Vercel project are never touched. */
+/** Removes the project from this app only. The GitHub repository and the Vercel project are never touched. */
 export const DELETE = route<P>(async (_r, { id }) => { const me = await requireMe(), p = await getProject(id); await (await userDb()).from("nx_projects").delete().eq("id", p.id); await audit(me.id, "project.delete", { name: p.name, repo: p.repo }); });

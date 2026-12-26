@@ -5,9 +5,11 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
 import { env, missing } from "./env";
 import { HttpError } from "./http";
+import { job } from "./job";
 
 /** The signed-in user's client: every query goes through Row Level Security. */
 export const userDb = cache(async (): Promise<SupabaseClient> => {
+  if (job.getStore()) return adminDb();
   const jar = await cookies();
   return createServerClient(env.supabaseUrl, env.supabaseAnon, {
     cookies: { getAll: () => jar.getAll(), setAll: (all) => { try { all.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch { /* server component: the proxy refreshes the session */ } } },
@@ -42,6 +44,8 @@ export const getMe = cache(async (): Promise<Me | null> => {
   return (made ?? (await adminDb().from("nx_profiles").select(cols).eq("id", u.id).single()).data) as Me;
 });
 
+/** The member a background job works for; only if still active. */
+export async function memberById(id: string): Promise<Me | null> { const { data } = await adminDb().from("nx_profiles").select("id,email,name,role,status,daily_tokens,can_run,prefs").eq("id", id).maybeSingle(); return data?.status === "active" ? data as Me : null; }
 /** For API routes: an active member, inside the rate limit. */
 export async function requireMe(rate?: [key: string, limit: number, seconds: number]): Promise<Me> {
   if (missing().length) throw new HttpError(503, "setup");

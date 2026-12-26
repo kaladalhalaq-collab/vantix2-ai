@@ -21,7 +21,7 @@ type Mark = { sha: string | null; at: string; written: string[] };
 function fail(e: unknown): never {
   if (e instanceof HttpError) throw e;
   const m = e instanceof Error ? e.message : String(e), s = (e as { response?: { status?: number } })?.response?.status;
-  console.error("[nexus] sandbox", s ?? "", m.slice(0, 300));
+  console.error("[app] sandbox", s ?? "", m.slice(0, 300));
   if (s === 401 || s === 403 || /oidc|credential|VERCEL_/i.test(m)) throw new HttpError(503, "sb_auth");
   if (s === 402 || s === 429) throw new HttpError(429, "sb_quota");
   throw new HttpError(502, "sb_down", m.slice(0, 200));

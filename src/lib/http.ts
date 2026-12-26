@@ -11,7 +11,7 @@ export function route<P = Record<string, string>>(fn: (req: Request, p: P) => Pr
       return r instanceof Response ? r : Response.json(r ?? { ok: true }, { headers: { "Cache-Control": "no-store" } });
     } catch (e) {
       const { status, body } = errorBody(e);
-      if (status === 500) console.error("[nexus]", req.method, new URL(req.url).pathname, e instanceof Error ? e.message : e);
+      if (status === 500) console.error("[app]", req.method, new URL(req.url).pathname, e instanceof Error ? e.message : e);
       return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
     }
   };

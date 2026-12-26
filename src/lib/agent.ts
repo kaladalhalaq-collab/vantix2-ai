@@ -23,7 +23,7 @@ export const verdict = (name: string, input: In): Verdict => name === "delete_fi
 
 export function systemPrompt(w: Workspace, canRun: boolean) {
   const p = w.project, files = w.files().map((f) => f.path);
-  return `You are the development agent inside NEXUS AI. You work on the user's real project through your tools.
+  return `You are the development agent inside VANTIX AI. You work on the user's real project through your tools.
 
 Project: ${p.name}${p.description ? ` (${p.description})` : ""}
 ${p.repo ? `Repository: ${p.repo}, branch ${p.branch}` : "No repository connected yet; files live in the workspace."}

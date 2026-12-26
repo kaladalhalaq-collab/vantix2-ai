@@ -1,6 +1,7 @@
 import "server-only";
 import { unzipSync } from "fflate";
 import { userDb, type Me } from "./db";
+import { job } from "./job";
 import { HttpError, uuid } from "./http";
 import { tokenOf } from "./connections";
 import * as github from "./github";
@@ -13,7 +14,8 @@ export type Snapshot = Map<string, Entry>;
 const FILE_MAX = 1_500_000, ZIP_MAX = 60_000_000, RAW_MAX = 220_000_000;
 
 export async function getProject(id: unknown): Promise<Project> {
-  const { data } = await (await userDb()).from("nx_projects").select("*").eq("id", uuid(id)).maybeSingle();
+  const by = job.getStore(); let q = (await userDb()).from("nx_projects").select("*").eq("id", uuid(id)); if (by) q = q.eq("user_id", by.user);
+  const { data } = await q.maybeSingle();
   if (!data) throw new HttpError(404, "project");
   return data as Project;
 }

@@ -7,7 +7,7 @@ import * as vercel from "@/lib/vercel";
 import { listModels } from "@/lib/ai/registry";
 export const GET = route(async () => {
   const me = await requireMe();
-  const ai = await listModels().then((m) => ({ ok: true, models: m.length, error: undefined as string | undefined }), (e) => ({ ok: false, models: 0, error: e instanceof HttpError ? e.code : "ai_down" }));
+  const ai = await listModels(null).then((m) => ({ ok: true, models: m.length, error: undefined as string | undefined }), (e) => ({ ok: false, models: 0, error: e instanceof HttpError ? e.code : "ai_down" }));
   return { connections: await listConnections(me.id), ai, sandbox: sandboxReady(), canRun: me.can_run || me.role !== "member", oauth: !!(env.githubId && env.githubSecret) };
 });
 /** Checks the token against the service before saving it (encrypted). It is never sent back. */

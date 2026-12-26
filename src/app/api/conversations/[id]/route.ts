@@ -14,7 +14,7 @@ export const PATCH = route<P>(async (req, { id }) => {
   if (typeof b.title === "string") set.title = str(b.title, 160).trim();
   if (typeof b.pinned === "boolean") set.pinned = b.pinned;
   if (typeof b.archived === "boolean") set.archived = b.archived;
-  if (typeof b.model === "string") { set.model = (await resolveModel(b.model)).id; await adminDb().from("nx_profiles").update({ prefs: { ...me.prefs, model: set.model } }).eq("id", me.id); }
+  if (typeof b.model === "string") { set.model = (await resolveModel(me.id, b.model)).id; await adminDb().from("nx_profiles").update({ prefs: { ...me.prefs, model: set.model } }).eq("id", me.id); }
   if (b.params && typeof b.params === "object") { const p = b.params as Record<string, unknown>; set.params = { ...(["low", "medium", "high", "xhigh", "max"].includes(String(p.effort)) ? { effort: p.effort as Effort } : {}), ...(Number(p.maxTokens) ? { maxTokens: Math.min(128_000, Math.max(256, Math.round(Number(p.maxTokens)))) } : {}), ...(typeof p.system === "string" && p.system.trim() ? { system: p.system.slice(0, 4000) } : {}) }; }
   const { data } = await (await userDb()).from("nx_conversations").update(set).eq("id", uuid(id)).select("id,title,model,params,pinned,archived").maybeSingle();
   if (!data) throw new HttpError(404, "conversation");

@@ -9,21 +9,22 @@ export const spring = { type: "spring" as const, bounce: 0, duration: 0.38 };
 export const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not supported */ } };
 export const Spin = ({ size = 18 }: { size?: number }) => <Loader2 size={size} className="animate-spin" aria-hidden />;
 
-/** The NEXUS mark: a steel N inside a crimson orbit. */
+/** The VANTIX mark: a steel V, folded down its middle, inside a crimson orbit. */
 export function Mark({ size = 36, id = "m" }: { size?: number; id?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 120 120" fill="none" aria-hidden>
       <defs>
-        <linearGradient id={`${id}a`} x1="30" y1="22" x2="86" y2="98" gradientUnits="userSpaceOnUse"><stop stopColor="#fff" /><stop offset=".45" stopColor="#a9adb7" /><stop offset=".62" stopColor="#5b5f69" /><stop offset="1" stopColor="#e8eaee" /></linearGradient>
+        <linearGradient id={`${id}a`} x1="28" y1="24" x2="62" y2="96" gradientUnits="userSpaceOnUse"><stop stopColor="#fff" /><stop offset=".55" stopColor="#b9bdc6" /><stop offset="1" stopColor="#7d828d" /></linearGradient>
+        <linearGradient id={`${id}c`} x1="96" y1="24" x2="58" y2="96" gradientUnits="userSpaceOnUse"><stop stopColor="#d9dce2" /><stop offset=".5" stopColor="#6a6f7a" /><stop offset="1" stopColor="#3d414a" /></linearGradient>
         <linearGradient id={`${id}b`} x1="8" y1="90" x2="112" y2="26" gradientUnits="userSpaceOnUse"><stop stopColor="#7a0f20" /><stop offset=".5" stopColor="#E52C4B" /><stop offset="1" stopColor="#ff6b83" /></linearGradient>
       </defs>
       <path d="M103 27c9 13-13 38-46 54S-1 100 9 84" stroke={`url(#${id}b)`} strokeWidth="3.4" strokeLinecap="round" />
-      <path d="M31 92V28h15l28 39V28h15v64H75L46 53v39H31Z" fill={`url(#${id}a)`} />
+      <path d="M24 26h20l16 41v29H51Z" fill={`url(#${id}a)`} /><path d="M96 26H76L60 67v29h9Z" fill={`url(#${id}c)`} />
       <path d="M9 84C15 70 38 51 63 39s39-14 40-12" stroke={`url(#${id}b)`} strokeWidth="3.4" strokeLinecap="round" opacity=".55" />
     </svg>
   );
 }
-export const Word = ({ className = "text-[22px]" }: { className?: string }) => <span dir="ltr" className={`font-extrabold tracking-[.06em] ${className}`}><span className="text-ink">NEXUS</span> <span className="text-glow">AI</span></span>;
+export const Word = ({ className = "text-[22px]" }: { className?: string }) => <span dir="ltr" className={`font-extrabold tracking-[.06em] ${className}`}><span className="text-ink">VANTIX</span> <span className="text-glow">AI</span></span>;
 
 export function Sheet({ open, onClose, title, children, tall = false, foot }: { open: boolean; onClose(): void; title: string; children: React.ReactNode; tall?: boolean; foot?: React.ReactNode }) {
   const { t } = useT(), calm = useReducedMotion(), id = useId(), box = useRef<HTMLDivElement>(null), drag = useDragControls();

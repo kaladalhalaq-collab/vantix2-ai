@@ -17,7 +17,7 @@ export function fit(turns: Turn[], budget: number): { turns: Turn[]; dropped: nu
 export function normalize(rows: { role: "user" | "assistant"; content: Block[]; model?: string }[], model: string): Turn[] {
   const out: Turn[] = [];
   rows.forEach((r) => {
-    const content = r.content.filter((b) => !(b.type === "text" && !String(b.text ?? "").trim()) && !((b.type === "thinking" || b.type === "redacted_thinking") && r.model !== model));
+    const content = r.content.filter((b) => !(b.type === "text" && !String(b.text ?? "").trim()) && !((b.type === "thinking" || b.type === "redacted_thinking") && r.model !== model)).map((b) => { if (!b.extra || r.model === model) return b; const { extra: _x, ...rest } = b; return rest as Block; });
     if (!content.length) return;
     const last = out[out.length - 1];
     if (last?.role === "assistant") {

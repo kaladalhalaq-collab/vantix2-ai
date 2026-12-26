@@ -2,6 +2,8 @@ import type { Verdict } from "./policy";
 export type ConnTool = { name: string; about: string; schema: Record<string, unknown>; reads: boolean; destroys: boolean };
 /** Services we list ourselves. Only their own "read-only" labels are believed; an address someone typed in always asks. */
 export const KNOWN: { name: string; url: string; ar: string; en: string; token?: "need" | "no" }[] = [
+  { name: "Higgsfield", url: "https://mcp.higgsfield.ai/mcp", ar: "صور وفيديو وصوت بالذكاء، من رصيدك عندهم", en: "AI images, video and audio, from your credits there" },
+  { name: "fal", url: "https://mcp.fal.ai/mcp-relay", ar: "أكتر من 1000 نموذج صور وفيديو وصوت", en: "1,000+ image, video and audio models" },
   { name: "Notion", url: "https://mcp.notion.com/mcp", ar: "صفحاتك وقواعد بياناتك", en: "Your pages and databases" },
   { name: "Linear", url: "https://mcp.linear.app/mcp", ar: "المهام والمشاريع", en: "Issues and projects" },
   { name: "Supabase", url: "https://mcp.supabase.com/mcp", ar: "قواعد البيانات والجداول", en: "Databases and tables" },
